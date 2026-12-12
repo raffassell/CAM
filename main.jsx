@@ -1,3 +1,4 @@
+import Daily from "./Daily.jsx";
 import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
@@ -265,6 +266,7 @@ function App({ initial }) {
       E(null);
       I(null);
       T(message);
+      return true;
     } catch {
       T("Salvataggio fallito. Ricarica per sincronizzare i dati.");
     } finally {
@@ -497,6 +499,7 @@ function App({ initial }) {
           </div>
           {!page && (
             <>
+              <Daily {...{ data, save, db, busy, go }} />
               <section className="grid gap-4 grid-cols-2 xl:grid-cols-4">
                 {metrics.map(([a, Icon, c, test]) => (
                   <div className="card kpi" key={a}>
@@ -830,6 +833,16 @@ function Editor({ edit, E, ls, save, busy, T }) {
               {field("email", "Email")}
               {field("phone", "Telefono")}
               {field("site", "Sito web")}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!l.hold}
+                  onChange={(e) =>
+                    change({ hold: e.target.checked, active: false })
+                  }
+                />{" "}
+                Escludi dai primi contatti automatici
+              </label>
               <label>
                 Stato
                 <select

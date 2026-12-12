@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { lead, consent, day } from "./core.js";
+import {
+  batch,
+  plan,
+  rome,
+  permissionText,
+  importForms,
+  proposal,
+  snapshot,
+} from "./daily.js";
+import { registry, template } from "./registry.js";
+import { checkMail, mailbox, discover } from "./sources.js";
+const t = Date.parse("2026-03-29T10:00:00Z");
+const contact = (i) =>
+  consent(
+    lead({
+      email: "info" + i + "@example.com",
+      name: "Ristorante " + i,
+      sector: "Ristorazione",
+    }),
+    "Consenso",
+    "Prova " + i,
+  );
+const setup = () => ({
+  leads: Array.from({ length: 18 }, (_, i) => contact(i)),
+  daily: { mode: "auto" },
+});
+test("mezzogiorno italiano, pausa predefinita e cap 10 o 15", () => {
+  const d = setup();
+  assert.equal(batch(d, t - 1).length, 0);
+  assert.equal(batch(d, t).length, 10);
+  d.daily.limit = 15;
+  d.usage = { Gmail: [t - 1000, t - day - 1000] };
+  assert.equal(batch(d, t).length, 14);
+  assert.equal(batch(d, t + 7 * 3600000).length, 0);
+  delete d.daily;
+  assert.equal(batch(d, t).length, 0);
+});
+test("conferma solo per le bozze scelte, scadenza, nessuna sostituzione", () => {
+  const d = setup();
+  d.daily.mode = "review";
+  d.approval = { date: rome(t), items: d.leads.slice(0, 2).map(snapshot) };
+  assert.equal(batch(d, t).length, 2);
+  d.leads[0].name = "Altra attività";
+  assert.equal(batch(d, t).length, 1);
+  assert.equal(batch(d, t + day).length, 0);
+  d.leads[1] = consent(d.leads[1], "Opposizione", "stop");
+  assert.equal(batch(d, t).length, 0);
+});
+test("esclude pubblici, dati mancanti, revoche e doppi invii", () => {
+  for (const patch of [
+    { history: [] },
+    { reply: "sì" },
+    { hold: true },
+    { pending: 1 },
+    { sent: 1 },
+    { active: true },
+    { email: "errata" },
+    { stage: 2 },
+    { permission: "Disiscrizione" },
+    { formMissing: true },
+  ]) {
+    const d = setup();
+    Object.assign(d.leads[0], patch);
+    assert.equal(plan(d).total, 17);
+  }
+  const d = setup();
+  d.leads.push({ ...d.leads[0] });
+  assert.equal(plan(d).total, 17);
+  assert.match(proposal(d.leads[2]).body, /prenotazioni/);
+});
+test("registro CSV, revoca prioritaria e prova necessaria", () => {
+  const a = registry(
+    template +
+      "\nAzienda A;Hotel;a@example.org;Consenso;02/02/2025;fiera;id1\nAzienda A;Hotel;a@example.org;Opposizione;;;\nAzienda B;Hotel;b@example.org;Consenso;02/02/2025;fiera;\nAzienda C;Hotel;c@example.org;Consenso;02/02/2025;fiera;id3",
+    [],
+  );
+  assert.equal(a.added, 1);
+  assert.equal(a.stopped, 1);
+  assert.equal(a.skipped, 2);
+  assert.equal(plan(a).total, 1);
+});
+test("Moduli, solo email verificata e consenso facoltativo specifico, cancellazione e revoca", () => {
+  const d = {
+    daily: {
+      form: "testformid",
+      sender: "Studio",
+      privacy: "https://example.org/privacy",
+    },
+    leads: [],
+  };
+  const f = {
+    settings: { emailCollectionType: "VERIFIED" },
+    items: ["Azienda", "Settore", permissionText(d.daily)].map((title, i) => ({
+      title,
+      questionItem: {
+        question: {
+          questionId: "" + i,
+          choiceQuestion: {
+            type: "CHECKBOX",
+            options: [{ value: "Acconsento" }],
+          },
+        },
+      },
+    })),
+  };
+  const r = {
+    respondentEmail: "test@example.com",
+    responseId: "id",
+    lastSubmittedTime: "2025-01-15T12:00:00Z",
+    answers: ["Prova", "Hotel", "Acconsento"].map((value) => ({
+      textAnswers: { answers: [{ value }] },
+    })),
+  };
+  assert.throws(() => importForms(d, { ...f, settings: {} }, [r]));
+  assert.equal(importForms(d, f, [r]), 1);
+  assert.equal(importForms(d, f, [r]), 0);
+  assert.equal(plan(d).total, 1);
+  importForms(d, f, []);
+  assert.equal(plan(d).total, 0);
+  delete r.answers[2];
+  importForms(d, f, [r]);
+  assert.equal(d.leads[0].permission, "Disiscrizione");
+});
+test("Wikidata Ragusa, niente consenso implicito, niente duplicati", async () => {
+  const d = { leads: [], daily: { city: "Ragusa", sector: "Q27686" } };
+  const api = async (u) => {
+    assert.match(u, /Q13674/);
+    return {
+      results: {
+        bindings: [
+          {
+            org: { value: "https://wikidata.org/entity/Q123" },
+            orgLabel: { value: "Hotel Blu" },
+            email: { value: "mailto:info@example.org" },
+          },
+        ],
+      },
+    };
+  };
+  assert.equal(await discover(d, api), 1);
+  assert.equal(await discover(d, api), 0);
+  assert.equal(plan(d).total, 0);
+});
+test("caselle aziendali esplicite e controlli MX", async () => {
+  const html =
+    '<a href="mailto:info@other.org"></a><a href="mailto:luca@example.org"></a><a href="mailto:info@example.org"></a>';
+  assert.equal(mailbox(html, "https://www.example.org"), "info@example.org");
+  const l = contact(3);
+  assert(!(await checkMail(l, async () => [{ exchange: "." }])));
+  assert(await checkMail(l, async () => [{ exchange: "mx.example.org" }]));
+});

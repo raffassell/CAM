@@ -406,3 +406,24 @@ textarea {
     flex-wrap: wrap;
   }
 }
+.daily .editor input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.daily .editor {
+  font-size: 13px;
+}
+.daily .editor input:not([type="checkbox"]) {
+  min-width: 0;
+}
+.daily summary {
+  overflow-wrap: anywhere;
+}
+.daily .editor label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.daily .editor p {
+  font-size: 12px;
+}

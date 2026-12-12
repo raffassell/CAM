@@ -14,6 +14,16 @@ try {
     await p.waitForTimeout(1400);
     await p.screenshot({ path: "/tmp/test" + width + ".png" });
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await p.getByText("Configura", { exact: true }).click();
+    await p.locator("form select").first().selectOption("review");
+    await p.getByLabel("Ricerca giornaliera su Wikidata").check();
+    await p.getByLabel(/Comune/).fill("Palermo");
+    await p.getByLabel(/Categoria singolare/).fill("ristorante");
+    await p.getByLabel(/Freelancer/).check();
+    await p.getByText("Salva impostazioni").click();
+    assert(await p.getByText(/Approva 0 email/).isDisabled());
+    await p.getByText("Coda e motivi di esclusione").click();
+    await p.getByText(/Nessun contatto idoneo/).waitFor();
     await p.getByText("Nuovo lead").click();
     await p.getByLabel("Azienda *").fill("Prova privata");
     await p.getByText("Messaggi", { exact: true }).click();

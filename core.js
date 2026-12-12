@@ -1,3 +1,4 @@
+import { studi, ready } from "./studi.js";
 import Papa from "papaparse";
 export const stages = [
   "Nuovo",
@@ -45,6 +46,10 @@ export function unique(rows, existing = []) {
   return out;
 }
 export function csv(s) {
+  if (s.split(/\r?\n/, 1)[0].includes("Meta_Pixel_Presente")) {
+    const rows = studi(s);
+    if (rows) return ready(rows);
+  }
   const r = Papa.parse(s, {
     header: true,
     skipEmptyLines: "greedy",
@@ -110,6 +115,7 @@ export function eligible(l, all) {
   return (
     allowed(l, all) &&
     l.active &&
+    !l.hold &&
     !l.pending &&
     !l.reply &&
     l.stage < 4 &&

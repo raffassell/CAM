@@ -1,0 +1,411 @@
+import { registry, template } from "./registry.js";
+import React, { useState } from "react";
+import { Send, Settings2, ChevronDown, CheckCircle2 } from "lucide-react";
+import {
+  config,
+  plan,
+  rome,
+  batch,
+  snapshot,
+  permissionText,
+  proposal,
+} from "./daily.js";
+export default function Daily({ data, save, db, busy, go }) {
+  const [file, preview] = useState(null);
+  const c = config(data),
+    p = plan(data),
+    today = rome(Date.now());
+  const [edit, set] = useState(null),
+    [open, show] = useState(false),
+    [skip, exclude] = useState([]);
+  const chosen = p.ready.filter((l) => !skip.includes(l.id));
+  const sent = data.leads.filter(
+    (l) => l.sent && rome(l.sent) === today,
+  ).length;
+  const queued = batch(data);
+  const signed = c.mode === "review" && data.approval?.date === today;
+  const on =
+    c.mode !== "pause" &&
+    data.mailReady &&
+    db &&
+    Date.now() - data.run < 86400000;
+  const control = (key, label, type = "text") => (
+    <label
+      className={type === "checkbox" ? "flex gap-2 items-center" : "grid gap-1"}
+    >
+      {type !== "checkbox" && label}
+      <input
+        type={type}
+        maxLength={180}
+        value={edit[key]}
+        checked={type === "checkbox" ? edit[key] : undefined}
+        onChange={(e) =>
+          set({
+            ...edit,
+            [key]: type === "checkbox" ? e.target.checked : e.target.value,
+          })
+        }
+      />
+      {type === "checkbox" && label}
+    </label>
+  );
+  return (
+    <section className="card mb-5 daily">
+      <div className="row">
+        <span className="initial" style={{ "--c": "#48e1b4" }}>
+          <Send />
+        </span>
+        <h2>Primi contatti di oggi</h2>
+        {c.mode === "pause" && db && (
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              save(
+                {
+                  testRequested:
+                    data.testRequested > Date.now() - 86400000
+                      ? null
+                      : Date.now(),
+                },
+                "Preferenza salvata. Prova riservata al mittente alla prossima esecuzione con Gmail.",
+              )
+            }
+          >
+            {data.testRequested > Date.now() - 86400000
+              ? "Annulla test"
+              : "Invia test a me"}
+          </button>
+        )}
+        <button className="accent" onClick={() => preview({})}>
+          Importa consensi
+        </button>
+        <button className="btn" onClick={() => set(c)}>
+          <Settings2 />
+          Configura
+        </button>
+      </div>
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 my-4">
+        {[
+          ["Inviati oggi", sent + " / " + c.limit],
+          ["Con consenso e idonei", p.total],
+          ["Richieste pubbliche", data.requests.length],
+          [
+            "Risposte di oggi",
+            data.leads.filter((l) => l.replyAt && rome(l.replyAt) === today)
+              .length,
+          ],
+        ].map(([a, b], i) => (
+          <button
+            key={a}
+            className="block text-left"
+            onClick={() => (i === 1 ? show(!open) : go([5, 1, 4, 6][i]))}
+          >
+            <p>{a}</p>
+            <b className="text-xl">{b}</b>
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <p className="mr-auto">
+          {c.mode === "pause"
+            ? "Invii in pausa"
+            : c.mode === "auto"
+              ? "Automatico · 12–19 ora italiana"
+              : signed
+                ? queued.length + " in coda · approvazione di oggi registrata"
+                : "Approvazione giornaliera"}
+          {!db
+            ? " · Demo, nessun invio"
+            : !data.mailReady
+              ? " · Invio Gmail non pronto"
+              : ""}
+        </p>
+        <button onClick={() => show(!open)}>
+          Coda e motivi di esclusione <ChevronDown />
+        </button>
+        {c.mode === "review" &&
+          (signed ? (
+            <button
+              className="btn"
+              disabled={busy || !queued.length}
+              onClick={() =>
+                save({ approval: null }, "Coda giornaliera annullata")
+              }
+            >
+              Annulla coda
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={!on || !chosen.length || busy}
+              onClick={() =>
+                save(
+                  {
+                    approval: {
+                      date: rome(Date.now()),
+                      items: chosen.map(snapshot),
+                    },
+                  },
+                  "Approvazione salvata per la prossima esecuzione di oggi",
+                )
+              }
+            >
+              <CheckCircle2 />
+              Approva {chosen.length} email
+            </button>
+          ))}
+      </div>
+      {open && (
+        <div className="mt-4">
+          <p>
+            Massimo {c.limit} tentativi in 24 ore, inclusi i solleciti.
+            Rimangono {p.room}. Gli invii partono alla prossima esecuzione
+            utile. Ogni risposta passa a te.
+          </p>
+          {Object.entries(p.counts).map(([label, n]) => (
+            <p key={label}>
+              {label} · {n}
+            </p>
+          ))}
+          {!p.total && (
+            <p className="my-3">
+              Nessun contatto idoneo. Collega un modulo con consenso oppure
+              registra una prova in Consenso. I risultati pubblici restano
+              separati dagli invii.
+            </p>
+          )}
+          {(signed ? queued : p.ready).map((l) => (
+            <div key={l.id} className="line">
+              <details>
+                <summary className="cursor-pointer">
+                  {l.name} · {l.email}
+                </summary>
+                <p className="whitespace-pre-line my-3">
+                  {proposal(l).subject + "\n\n" + proposal(l).body}
+                </p>
+              </details>
+              {!signed && c.mode === "review" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!skip.includes(l.id)}
+                    onChange={(e) =>
+                      exclude(
+                        e.target.checked
+                          ? skip.filter((id) => id !== l.id)
+                          : [...skip, l.id],
+                      )
+                    }
+                  />{" "}
+                  Includi oggi
+                </label>
+              )}
+            </div>
+          ))}
+          <p className="mt-3">
+            Attività locali da{" "}
+            <a
+              className="accent"
+              href="https://www.wikidata.org/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Wikidata
+            </a>{" "}
+            ·{" "}
+            {data.discovery
+              ? data.discovery.added +
+                " nuove attività il " +
+                data.discovery.date +
+                " (" +
+                data.discovery.key +
+                ")"
+              : "nessuna ricerca completata"}{" "}
+            · Controlla Automazioni per gli errori.
+          </p>
+        </div>
+      )}
+      {file && (
+        <div className="overlay">
+          <form
+            className="card editor"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (file.original !== data) {
+                preview({
+                  error: "La lista è cambiata. Seleziona di nuovo il file.",
+                });
+                return;
+              }
+              if (
+                await save(
+                  {
+                    leads: file.result.leads,
+                    daily: { ...c, mode: "pause" },
+                    approval: null,
+                  },
+                  "Registro importato. Invii in pausa.",
+                )
+              )
+                preview(null);
+            }}
+          >
+            <h2>Registro dei consensi email</h2>
+            <p className="my-3">
+              Esporta il tuo elenco in CSV UTF-8. Non caricare mai dati privati
+              su GitHub. Colonne del file
+            </p>
+            <code className="break-all accent">{template}</code>
+            <p className="my-3">
+              Stato = Consenso, Opposizione o Disiscrizione. Data = GG/MM/AAAA.
+              Prova = riferimento verificabile. Le opposizioni prevalgono.
+              Importando, sospendi gli invii e annulli le approvazioni.
+            </p>
+            <input
+              type="file"
+              key={file.error || "upload"}
+              accept=".csv"
+              onChange={async (e) => {
+                const f = e.target.files[0];
+                if (!f) return;
+                try {
+                  preview({
+                    original: data,
+                    result: registry(await f.text(), data.leads),
+                  });
+                } catch (err) {
+                  preview({ error: err.message });
+                }
+              }}
+            />
+            {file.error && <p role="alert">{file.error}</p>}
+            {file.result && (
+              <>
+                <p className="mt-4">
+                  {file.result.added} consensi · {file.result.stopped} blocchi ·{" "}
+                  {file.result.skipped} righe ignorate
+                </p>
+                <label>
+                  <input required type="checkbox" /> Confermo di avere prove
+                  valide per proposte commerciali via email da questo mittente e
+                  di aver incluso le revoche.
+                </label>
+              </>
+            )}
+            <div className="row mt-4">
+              <button type="button" onClick={() => preview(null)}>
+                Annulla
+              </button>
+              <button
+                disabled={busy || !(file.result?.added || file.result?.stopped)}
+                className="primary ml-auto"
+              >
+                Importa registro
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {edit && (
+        <div className="overlay">
+          <form
+            className="card editor"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await save(
+                  {
+                    daily: edit,
+                    testRequested: null,
+                    approval: null,
+                    mailReady: false,
+                    formReady: false,
+                  },
+                  "Impostazioni salvate. Verifica alla prossima esecuzione.",
+                )
+              )
+                set(null);
+            }}
+          >
+            <h2>Acquisizione giornaliera</h2>
+            <label>
+              Primo contatto
+              <select
+                value={edit.mode}
+                onChange={(e) => set({ ...edit, mode: e.target.value })}
+              >
+                <option value="pause">Pausa invii</option>
+                <option value="review">Approvo ogni giorno</option>
+                <option value="auto">
+                  Automatico ogni giorno dalle 12 alle 19
+                </option>
+              </select>
+            </label>
+            <label>
+              Limite di tentativi Gmail in 24 ore
+              <select
+                value={edit.limit}
+                onChange={(e) => set({ ...edit, limit: +e.target.value })}
+              >
+                <option>10</option>
+                <option>15</option>
+              </select>
+            </label>
+            <p>
+              Salvando annulli la coda approvata. La modalità automatica usa
+              tutti i lead idonei con consenso, anche quelli già presenti. Le
+              sequenze autorizzate separatamente condividono il limite e
+              ripartono uscendo dalla pausa.
+            </p>
+            {control("local", "Ricerca giornaliera su Wikidata", "checkbox")}
+            {edit.local && (
+              <div className="grid sm:grid-cols-2 gap-3">
+                {control("city", "Comune (es. Ragusa)")}
+                {control("sector", "Categoria singolare (es. ristorante)")}
+              </div>
+            )}
+            {control(
+              "rss",
+              "Cerca richieste marketing su Freelancer (RSS)",
+              "checkbox",
+            )}
+            <details>
+              <summary className="cursor-pointer accent">
+                Google Moduli · acquisizione consensi
+              </summary>
+              <p>
+                Serve Gmail OAuth con i permessi di lettura di Google Moduli.
+                Usa un modulo dedicato con email verificata, Azienda, Settore e
+                la casella facoltativa Acconsento.
+              </p>
+              {control("form", "ID del modulo dalla pagina di modifica")}
+              {control("sender", "Nome del titolare del trattamento")}
+              {control("privacy", "Link HTTPS all’informativa", "url")}
+              <p>Titolo esatto della domanda di consenso</p>
+              <p className="select-all mt-2">{permissionText(edit)}</p>
+            </details>
+            <div className="row mt-6">
+              <button type="button" onClick={() => set(null)}>
+                Annulla
+              </button>
+              <button
+                className="primary ml-auto"
+                disabled={
+                  busy ||
+                  (edit.local && (!edit.city.trim() || !edit.sector.trim())) ||
+                  (edit.form &&
+                    (!edit.sender.trim() ||
+                      !edit.privacy.startsWith("https://") ||
+                      !/^[-_a-zA-Z0-9]{10,180}$/.test(edit.form)))
+                }
+              >
+                Salva impostazioni
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}

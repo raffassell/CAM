@@ -33,3 +33,42 @@ test("RLS PostgreSQL, solo il titolare può leggere e aggiornare", async () => {
     await pg.close();
   }
 });
+test("connettore CRM senza accesso ai dati, con token e prova obbligatori", async () => {
+  const pg = new PGlite();
+  try {
+    await pg.exec(
+      "create role anon;create role authenticated;create table cam(id int,rev int,data jsonb);insert into cam values (1,0,'{}')",
+    );
+    await pg.exec(readFileSync("crm.sql", "utf8"));
+    const { token } = (
+      await pg.query("select token from cam_internal.connector")
+    ).rows[0];
+    await pg.exec("set role anon");
+    const send = (event) =>
+      pg.query("select public.cam_event($1::jsonb)", [JSON.stringify(event)]);
+    const r = {
+      email: "info@example.org",
+      status: "consent",
+      source: "modulo",
+      date: "2025-01-10",
+      proof: "ID001",
+      company: "Studio",
+      sector: "Design",
+      marketing_email: true,
+    };
+    await assert.rejects(send(r));
+    await pg.query("select set_config('request.headers',$1,false)", [
+      JSON.stringify({ "x-cam-token": token }),
+    ]);
+    await assert.rejects(send({ ...r, marketing_email: false }));
+    await assert.rejects(pg.query("select token from cam_internal.connector"));
+    await send(r);
+    await send({ email: r.email, status: "stop" });
+    await pg.exec("reset role");
+    const row = (await pg.query("select * from cam")).rows[0];
+    assert.equal(row.rev, 2);
+    assert.equal(row.data.inbox[1][3], "Opposizione");
+  } finally {
+    await pg.close();
+  }
+});

@@ -1,7 +1,33 @@
 import { createClient } from "@supabase/supabase-js";
 import { day, consent, eligible } from "./core.js";
 import { read, feed, analyze } from "./public.js";
+import { config, batch, proposal, rome, reason } from "./daily.js";
+import { discover, enrich, syncForm, checkMail } from "./sources.js";
+import { ingest } from "./registry.js";
 const env = process.env;
+
+function instagram(site) {
+  try {
+    const host = new URL(site.includes("://") ? site : "https://" + site)
+      .hostname;
+    return /(^|\.)(instagram\.com|instagr\.am)\.?$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function siteError(e) {
+  if (e.code === "ENOTFOUND" || e.code === "EAI_AGAIN")
+    return "dominio non risolto";
+  if (e.code === "ABORT_ERR" || e.code === "ETIMEDOUT")
+    return "tempo di attesa esaurito";
+  if (e.code === "ERR_INVALID_URL" || e.message === "URL" || e.message === "IP")
+    return "usa un dominio HTTPS pubblico";
+  if (e.message === "HTTP")
+    return "risposta diversa da HTTP 200, verifica l’indirizzo finale";
+  if (e.message === "dimensione") return "pagina troppo grande";
+  return "pagina non leggibile";
+}
 async function api(url, opts) {
   const r = await fetch(url, {
     ...opts,
@@ -44,10 +70,28 @@ async function run() {
     row.rev++;
   }
   d.run = Date.now();
-  d.limits = { Gmail: 10, Gemini: 8 };
+  if (d.inbox?.length) {
+    const imported = ingest(d.inbox, d.leads);
+    d.leads = imported.leads;
+    d.inbox = [];
+    log(
+      "CRM · " +
+        imported.added +
+        " consensi, " +
+        imported.stopped +
+        " blocchi, " +
+        imported.skipped +
+        " ignorati",
+    );
+    await save();
+  }
+  const cfg = config(d);
+  d.limits = { Gmail: cfg.limit, Gemini: 8 };
   d.usage ??= {};
   for (const k in d.limits)
-    d.usage[k] = (d.usage[k] || []).filter((t) => t > Date.now() - day);
+    d.usage[k] = (d.usage[k] || []).filter(
+      (t) => t > Date.now() - day || (k === "Gmail" && rome(t) === rome(d.run)),
+    );
   const available = (k) => d.usage[k].length < d.limits[k];
   async function ai(task, input) {
     d.usage.Gemini.push(Date.now());
@@ -81,16 +125,46 @@ async function run() {
       .join("")
       .trim();
     if (!result) throw Error();
-    return result.slice(0, 3000);
+    return result.slice(0, 12000);
   }
-  if (env.FEEDS)
-    for (const source of env.FEEDS.split(/\s+/).filter(Boolean).slice(0, 5)) {
+  if (
+    cfg.local &&
+    cfg.city &&
+    cfg.sector &&
+    (d.discovery?.date !== rome(d.run) ||
+      d.discoveryTerms !== JSON.stringify([cfg.city, cfg.sector]))
+  ) {
+    try {
+      const n = await discover(d, api);
+      d.discoveryTerms = JSON.stringify([cfg.city, cfg.sector]);
+      log("Wikidata · " + n + " nuove attività");
+    } catch (e) {
+      problem("Wikidata, verifica città e categoria", e);
+    }
+  }
+  if (cfg.local) {
+    const contacts = await enrich(d);
+    if (contacts.checked)
+      log(
+        "Siti verificati " +
+          contacts.checked +
+          " · caselle aziendali trovate " +
+          contacts.found,
+      );
+  }
+  const sources = new Set([
+    ...(cfg.rss ? ["https://www.freelancer.com/rss.xml"] : []),
+    ...(env.FEEDS || "").split(/\s+/).filter(Boolean).slice(0, 5),
+  ]);
+  if (sources.size && (!d.feedAt || Date.now() - d.feedAt >= 3 * 3600000)) {
+    const before = new Set(d.requests.map((r) => r.link));
+    for (const source of sources) {
       try {
         const list = feed(
           await read(source),
           new RegExp(
             env.KEYWORDS ||
-              "marketing|media buyer|google ads|meta ads|social media",
+              "marketing|media buy|google ads|meta ads|facebook ads|social media|lead generation|paid ads|ppc",
             "i",
           ),
         );
@@ -101,6 +175,12 @@ async function run() {
         problem("feed pubblico", e);
       }
     }
+    d.feedAt = Date.now();
+    log(
+      "Nuove richieste pubbliche · " +
+        d.requests.filter((r) => !before.has(r.link)).length,
+    );
+  }
   let token;
   if (env.REFRESH)
     try {
@@ -126,12 +206,70 @@ async function run() {
       },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     });
-  const sending = token && env.SEND === "true" && env.SIGNATURE?.trim();
+  if (
+    token &&
+    d.testRequested &&
+    cfg.mode === "pause" &&
+    available("Gmail") &&
+    d.testRequested > Date.now() - day
+  ) {
+    try {
+      const profile = await api(
+        "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        { headers: { Authorization: "Bearer " + token } },
+      );
+      if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+$/.test(profile.emailAddress))
+        throw Error();
+      const raw = Buffer.from(
+        [
+          "To: " + profile.emailAddress,
+          "Subject: CAM - Test personale",
+          "Content-Type: text/plain; charset=UTF-8",
+          "",
+          "Collegamento Gmail di CAM attivo. Questo test e stato inviato soltanto alla tua casella.",
+        ].join("\r\n"),
+      ).toString("base64url");
+      d.testRequested = null;
+      d.usage.Gmail.push(Date.now());
+      log("Prova Gmail avviata. Controlla la casella collegata.");
+      await save();
+      const m = await gmail("/send", { raw });
+      if (!m.id) throw Error();
+      log("Prova accettata da Gmail per la sola casella collegata");
+    } catch (e) {
+      d.testRequested = null;
+      problem("prova Gmail", e);
+    }
+    await save();
+  }
+  let synced = false;
+  if (cfg.form) {
+    try {
+      const imported = await syncForm(d, api, token);
+      synced = true;
+      if (imported) log("Nuovi consensi verificati · " + imported);
+    } catch (e) {
+      problem("Google Moduli, invii sospesi", e);
+    }
+  }
+  const sending = !!(
+    token &&
+    env.SEND === "true" &&
+    env.SIGNATURE?.trim() &&
+    (!cfg.form || synced)
+  );
+  d.mailReady = sending;
+  d.formReady = synced;
+  for (const l of d.leads)
+    if (l.mxFailed && Date.now() - l.mxFailed > day) delete l.mxFailed;
+  const queue = new Set(batch(d));
+  const enabled = ["auto", "review"].includes(cfg.mode);
+
   d.services = [
     "Gmail " + (token ? "collegato" : "non disponibile"),
-    "Invio " + (sending ? "abilitato" : "spento"),
+    "Invio " + (sending && enabled ? "abilitato" : "spento"),
     "Gemini " + (env.GEMINI_KEY ? "configurato" : "assente"),
-    "RSS " + (env.FEEDS ? "configurato" : "assente"),
+    "RSS " + (sources.size ? "configurato" : "assente"),
   ].join(" · ");
   await save();
   let scans = 0;
@@ -151,6 +289,7 @@ async function run() {
           const m = await gmail(
             "/" + found.messages[0].id + "?format=full&fields=snippet",
           );
+          l.replyAt = Date.now();
           l.reply = m.snippet || "Risposta ricevuta, verifica Gmail";
           l.active = false;
           if (
@@ -167,7 +306,21 @@ async function run() {
         continue;
       }
     }
-    if (sending && available("Gmail") && eligible(l, d.leads)) {
+    const daily = queue.has(l) && !reason(l, d.leads) && batch(d).includes(l);
+    if (
+      sending &&
+      enabled &&
+      (!l.formId || (synced && !l.formMissing && cfg.form === l.formId)) &&
+      available("Gmail") &&
+      (daily || eligible(l, d.leads))
+    ) {
+      if (daily) {
+        if (!(await checkMail(l))) {
+          log("Destinatario sospeso · dominio email non verificabile");
+          continue;
+        }
+        Object.assign(l, proposal(l), { firstOnly: true, active: false });
+      }
       const follow = !!l.sent;
       const body =
         (follow ? l.follow : l.body) +
@@ -196,6 +349,7 @@ async function run() {
       await save();
       try {
         const m = await gmail("/send", { raw });
+        if (!m.id) throw Error("ricevuta");
         l.messageId = m.id;
         if (follow) {
           l.followed = Date.now();
@@ -211,12 +365,19 @@ async function run() {
       }
       await save();
     }
-    if (l.job && !l.report && l.site && scans++ < 5) {
+    const social = l.job && instagram(l.site?.trim() || "");
+    if (social && !l.notes?.trim()) {
+      log(
+        "Instagram non consultato. Aggiungi nelle note servizi e obiettivi, poi richiedi di nuovo il mini-audit.",
+      );
+      l.job = false;
+    }
+    if (l.job && !social && !l.report && l.site && scans++ < 5) {
       try {
         l.report = analyze(await read(l.site));
         log("Analisi sito completata");
       } catch (e) {
-        problem("analisi sito", e);
+        problem("analisi sito — " + siteError(e), e);
         l.job = false;
         continue;
       }
@@ -229,14 +390,20 @@ async function run() {
             l.reply,
           );
           l.classify = false;
-        } else if (l.job && (l.report || !l.site)) {
+        } else if (l.job && (social || l.report || !l.site)) {
           l.audit = await ai(
-            "Mini-audit con evidenze, limiti e tre azioni prioritarie. Non inventare dati.",
-            [l.sector, l.notes, l.report].join("\n"),
+            social
+              ? "Inizia con: Analisi basata su settore e note. Profilo Instagram non consultato. Usa solo i dati forniti. Non inventare metriche o contenuti. Proponi tre azioni per acquisire clienti tramite Instagram senza sito web."
+              : "Testo semplice senza Markdown. Distingui ipotesi e fatti. Mini-audit con evidenze, limiti e tre azioni prioritarie. Non inventare dati.",
+            [l.sector, l.notes, social ? "" : l.report].join("\n"),
           );
           l.job = false;
         } else continue;
-        log("Elaborazione Gemini completata");
+        log(
+          social && !l.job
+            ? "Mini-audit Gemini completato sulle note. Profilo Instagram non consultato."
+            : "Elaborazione Gemini completata",
+        );
       } catch (e) {
         problem("Gemini", e);
         l.job = false;
