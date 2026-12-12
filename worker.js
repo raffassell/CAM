@@ -392,9 +392,8 @@ async function run() {
           l.classify = false;
         } else if (l.job && (social || l.report || !l.site)) {
           l.audit = await ai(
-            social
-              ? "Inizia con: Analisi basata su settore e note. Profilo Instagram non consultato. Usa solo i dati forniti. Non inventare metriche o contenuti. Proponi tre azioni per acquisire clienti tramite Instagram senza sito web."
-              : "Testo semplice senza Markdown. Distingui ipotesi e fatti. Mini-audit con evidenze, limiti e tre azioni prioritarie. Non inventare dati.",
+            "Prepara il mini-audit gratuito di Aura Consulting, in italiano semplice, senza Markdown, massimo 250 parole. Distingui fatti, ipotesi e dati da chiedere. Non dedurre assenze da segnali mancanti. Suggerisci tre interventi in ordine di priorità, ciascuno con una metrica, per migliorare il percorso dal primo contatto alla vendita. Privilegia generazione di richieste qualificate con Meta Ads, poi Google Ads e sito se pertinenti. Escludi la gestione social. Spiega come confrontare costo per cliente acquisito e margine di contribuzione prima del marketing, considerando il margine da conservare. Non inventare numeri o promettere risultati. Chiudi con un invito facoltativo a una consulenza gratuita di 15 minuti, senza link. " +
+              (social ? "Precisa che Instagram non è stato consultato." : ""),
             [l.sector, l.notes, social ? "" : l.report].join("\n"),
           );
           l.job = false;

@@ -152,3 +152,31 @@ test("caselle aziendali esplicite e controlli MX", async () => {
   assert(!(await checkMail(l, async () => [{ exchange: "." }])));
   assert(await checkMail(l, async () => [{ exchange: "mx.example.org" }]));
 });
+test("Aura · oggetti diversi, stessa offerta, nessun link o nota privata", async () => {
+  const { drafts } = await import("./core.js");
+  const l = {
+    name: "Studio Aurora",
+    sector: "Odontoiatria",
+    variant: "A",
+    notes: "riservato",
+    site: "https://example.org",
+  };
+  const a = proposal(l),
+    b = proposal({ ...l, variant: "B" });
+  assert.notEqual(a.subject, b.subject);
+  assert.equal(a.body, b.body);
+  assert.equal(drafts(l).body, a.body);
+  for (const x of [
+    "Claudia di Aura Consulting",
+    "Studio Aurora",
+    "prime visite",
+    "mini-audit gratuito",
+    "15 minuti",
+    "utile",
+  ])
+    assert(a.body.includes(x));
+  assert.doesNotMatch(
+    JSON.stringify(drafts(l)),
+    /https?:|www\.|riservato|gestione social/i,
+  );
+});

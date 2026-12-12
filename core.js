@@ -125,34 +125,82 @@ export function eligible(l, all) {
     (!l.sent || (!l.followed && Date.now() - l.sent >= 4 * day))
   );
 }
+const segmenti = [
+  [
+    /odontoiatr|dentist|studio dentale/i,
+    "Quanto può investire lo studio per acquisire un nuovo paziente?",
+    "quante richieste diventano prime visite effettive e quanto costa acquisire un nuovo paziente",
+    "dalla richiesta di informazioni alla prima visita",
+  ],
+  [
+    /ristora|pizzeria|trattoria|bistrot/i,
+    "Quanto rende davvero una prenotazione?",
+    "quante prenotazioni si traducono in coperti effettivi e quale margine lascia ogni tavolo dopo la spesa pubblicitaria",
+    "dalla ricerca di un locale alla prenotazione",
+  ],
+  [
+    /hotel|alberg|turism|b&b|ospitalit/i,
+    "Quanto margine lasciano le prenotazioni dirette?",
+    "quanto costa ottenere prenotazioni dirette e quanto resta dopo i costi del soggiorno e della pubblicità",
+    "dalla ricerca di una camera alla conferma del soggiorno",
+  ],
+  [
+    /commerce|retail|negozio/i,
+    "Quanto resta di ogni ordine dopo la pubblicità?",
+    "quanto margine lascia ogni ordine dopo aver considerato prodotto, spedizioni, resi e pubblicità",
+    "dal primo clic al pagamento",
+  ],
+  [
+    /clinic|estetic|parrucch|salone/i,
+    "Quanto costa acquisire un nuovo cliente?",
+    "quante richieste si trasformano in appuntamenti effettivi e quanto costa acquisire un cliente",
+    "dal primo contatto all’appuntamento",
+  ],
+  [
+    /.*/,
+    "Quanto potete investire per acquisire un cliente?",
+    "quante richieste diventano vendite e quanto margine resta dopo i costi di acquisizione",
+    "dalla prima richiesta alla vendita",
+  ],
+];
+export function proposal(l) {
+  const name = String(l.name || "")
+    .trim()
+    .replace(/\s+/g, " ");
+  const [, question, metric, path] = segmenti.find(([re]) =>
+    re.test(l.sector || ""),
+  );
+  const subject =
+    l.variant === "A" ? question : "Un mini-audit gratuito per " + name;
+  const offer =
+    "Mini-audit gratuito per " +
+    name +
+    " sul percorso " +
+    path +
+    ", con tre interventi prioritari e una consulenza facoltativa di 15 minuti.";
+  const body = [
+    "Buongiorno,",
+    "sono Claudia di Aura Consulting. Affianchiamo le imprese per far crescere il fatturato e l’utile. Per " +
+      name +
+      " vorrei capire " +
+      metric +
+      ".",
+    "A volte una risposta più rapida o un modulo più semplice sul sito rendono più di un aumento del budget su Meta o Google.",
+    "Posso prepararvi un mini-audit gratuito con tre idee concrete per migliorare il percorso " +
+      path +
+      "?",
+    "Se vi interessa, basta rispondere “Sì”. Ve lo mando via email e, se vi fa comodo, possiamo commentarlo in una chiamata gratuita di 15 minuti.",
+  ].join("\n\n");
+  return { subject, body, offer };
+}
 export function drafts(l) {
-  const a = l.variant === "A",
-    offer = a
-      ? "Un audit del percorso di acquisizione con tre interventi prioritari"
-      : "Un test di 14 giorni su due pubblici con misurazione del costo per richiesta";
-  const topic = l.sector || "vostro settore";
   return {
-    offer: offer + " per " + topic,
-    subject: (a ? "Analisi per " : "Test di acquisizione per ") + l.name,
-    body:
-      "Buongiorno team " +
-      l.name +
-      ",\nvorrei proporvi un progetto nel settore " +
-      topic +
-      ". " +
-      offer +
-      ". Vi va di parlarne per 15 minuti?",
+    ...proposal(l),
     follow:
-      "Buongiorno " +
-      l.name +
-      ", avete avuto modo di valutare la proposta? Posso inviarvi un esempio per " +
-      topic +
-      "?",
+      "Buongiorno,\n\nvi scrivo per il mini-audit gratuito che vi ho proposto. Qual è la priorità per voi in questo momento: ricevere più richieste o trasformare in clienti quelle che arrivano già?\n\nSe vi va, rispondetemi anche con una sola riga. Partirò da lì per preparare le tre proposte.",
     wa:
-      "Buongiorno " +
+      "Buongiorno, sono Claudia di Aura Consulting. Posso prepararvi un mini-audit gratuito per " +
       l.name +
-      "! Possiamo confrontarci sulle campagne per " +
-      topic +
-      "?",
+      " con tre idee per acquisire clienti tenendo sotto controllo costi e margini? Se vi fa comodo, possiamo parlarne anche in una chiamata di 15 minuti.",
   };
 }

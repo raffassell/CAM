@@ -1,3 +1,5 @@
+import { proposal } from "./core.js";
+export { proposal };
 import { allowed, day, valid, score, lead, consent, unique } from "./core.js";
 export const defaults = {
   mode: "pause",
@@ -51,42 +53,6 @@ function safe(s) {
     /^[\p{L}\p{M}\d &'.(),’+–-]{2,75}$/u.test(s) &&
     !/\bwww\.|https?|\.\w{2,}\b/i.test(s)
   );
-}
-export function proposal(l) {
-  const name = clean(l.name),
-    sector = clean(l.sector),
-    a = l.variant === "A";
-  const subject = (a ? "Una proposta per " : "Un test per ") + name;
-  const topic = sector ? " nel settore " + sector : "";
-  const goal = /ristora|pizzeria|trattoria|bistrot|hotel|alberg|turism/i.test(
-    sector,
-  )
-    ? "prenotazioni confermate"
-    : /dent|clinica|estetic|parrucch|salone/i.test(sector)
-      ? "appuntamenti confermati"
-      : /commerce|retail|negozio/i.test(sector)
-        ? "ordini completati"
-        : "richieste qualificate";
-  const offer = a
-    ? "un mini-audit con tre interventi prioritari"
-    : "un test di due messaggi pubblicitari per confrontare il costo per risultato";
-  const body =
-    "Buongiorno team " +
-    name +
-    ",\n\nmi occupo di campagne digitali e gestione di progetti marketing. Per " +
-    name +
-    " proporrei " +
-    offer +
-    ".\n\nPer misurare il risultato" +
-    topic +
-    " partirei da un dato concreto, il costo per ottenere " +
-    goal +
-    ". " +
-    (a
-      ? "Verificherei dove si interrompe il percorso tra annuncio e contatto."
-      : "Confronterei i due messaggi a parità di pubblico e budget.") +
-    "\n\nPosso inviarvi una breve proposta con i passaggi e le metriche da seguire?";
-  return { subject, body, offer };
 }
 export function reason(l, all) {
   if (

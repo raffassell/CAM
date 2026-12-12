@@ -928,7 +928,11 @@ function Editor({ edit, E, ls, save, busy, T }) {
             </div>
             {field("offer", "Offerta", true)}
             {field("subject", "Oggetto")}
-            {field("body", "Email", true)}
+            {field(
+              "body",
+              "Email · firma e istruzione STOP aggiunte all’invio",
+              true,
+            )}
             {field("follow", "Sollecito dopo 4 giorni", true)}
             {field("wa", "WhatsApp · solo bozza", true)}
             {field("reply", "Risposta ricevuta", true)}
@@ -1071,7 +1075,8 @@ function Modules({ page, data, E, save }) {
           return (
             <div className="card" key={v}>
               <h2>
-                Variante {v} · {v === "A" ? "Audit" : "Test campagne"}
+                Variante {v} ·{" "}
+                {v === "A" ? "Oggetto sul margine" : "Oggetto sul mini-audit"}
               </h2>
               <h1>{a.length ? Math.round((n * 100) / a.length) + "%" : "—"}</h1>
               <p>
