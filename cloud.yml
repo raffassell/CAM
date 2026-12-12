@@ -1,0 +1,34 @@
+name: Automazioni CAM
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: cam-worker
+jobs:
+  worker:
+    if: github.ref == 'refs/heads/main' && vars.CLOUD == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node worker.js
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          MODEL: ${{ vars.MODEL }}
+          FEEDS: ${{ secrets.FEEDS }}
+          KEYWORDS: ${{ secrets.KEYWORDS }}
+          REFRESH: ${{ secrets.REFRESH }}
+          CLIENT_ID: ${{ secrets.CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+          SEND: ${{ vars.SEND }}
+          SIGNATURE: ${{ secrets.SIGNATURE }}

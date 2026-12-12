@@ -1,0 +1,35 @@
+name: Pubblica CAM
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: |
+          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_KEY" || exit 1
+          case "$VITE_SUPABASE_KEY" in sb_publishable_*) ;; *) exit 1 ;; esac
+          npm run build
+        env:
+          VITE_PRIVATE: "true"
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.SUPABASE_PUBLISHABLE }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
