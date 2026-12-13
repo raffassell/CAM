@@ -4,7 +4,7 @@ import { maps } from "./maps.js";
 import { createClient } from "@supabase/supabase-js";
 import { day, consent, eligible } from "./core.js";
 import { read, feed, analyze } from "./public.js";
-import { config, batch, proposal, rome, reason } from "./daily.js";
+import { scheduledRoom, slot, config, batch, proposal, rome, reason } from "./daily.js";
 import { discover, enrich, syncForm, checkMail } from "./sources.js";
 import { ingest } from "./registry.js";
 const env = process.env;
@@ -101,7 +101,7 @@ async function run() {
       problem("Apify",e);
     }
     await save();
-    if (cfg.mode !== "review") {
+    if (!["review","scheduled"].includes(cfg.mode)) {
       if (failed) process.exitCode = 1;
       return;
     }
@@ -286,8 +286,9 @@ async function run() {
   d.formReady = synced;
   for (const l of d.leads)
     if (l.mxFailed && Date.now() - l.mxFailed > day) delete l.mxFailed;
+  const windowKey = slot(Date.now())?.key;
   const queue = new Set(batch(d));
-  const enabled = ["auto", "review"].includes(cfg.mode);
+  const enabled = ["auto", "review", "scheduled"].includes(cfg.mode);
 
   d.services = [
     "Gmail " + (token ? "collegato" : "non disponibile"),
@@ -368,6 +369,8 @@ async function run() {
             .join("\r\n"),
         ].join("\r\n"),
       ).toString("base64url");
+      if (cfg.mode==="scheduled" && (!cfg.maps || !daily || !scheduledRoom(d) ||
+        slot(Date.now())?.key!==windowKey || !batch(d).includes(l))) continue;
       l.pending = Date.now();
       d.usage.Gmail.push(l.pending);
       await save();

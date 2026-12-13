@@ -128,6 +128,7 @@ export function snapshot(l) {
 export function batch(d, t = Date.now()) {
   const c = config(d),
     p = plan(d, t);
+  if (c.maps && c.mode === "scheduled") return p.ready.slice(0,scheduledRoom(d,t));
   if (c.mode === "auto" && clock(t) >= 12 && clock(t) < 19) return p.ready;
   if (c.mode === "review" && d.approval?.date === rome(t))
     return d.leads
@@ -246,4 +247,45 @@ export function importForms(d, form, entries) {
     added++;
   }
   return added;
+}
+
+// Finestre di 45 minuti in ora civile italiana. Nessun recupero fuori fascia.
+export function slot(t) {
+  const date = rome(t);
+  if ([0,6].includes(new Date(date).getUTCDay())) return null;
+  const minute = clock(t)*60 + new Date(t).getUTCMinutes();
+  for (const [start,limit] of [[555,3],[630,2],[705,2],[930,3]])
+    if (minute>=start && minute<start+45) return {key:date+"-"+start,limit};
+  return null;
+}
+export function scheduledRoom(d,t=Date.now()){
+  const current=slot(t);
+  if (!current) return 0;
+  const attempts=d.usage?.Gmail || [];
+  const used=attempts.filter(x=>x>t-day || rome(x)===rome(t)).length;
+  return Math.max(0,Math.min(10-used,current.limit-attempts.filter(x=>slot(x)?.key===current.key).length));
+}
+
+export function writtenBatch(rows,existing,record){
+  const fresh=unique(rows,existing).map(lead);
+  const all=[...fresh,...existing];
+  const restricted=new Set(),counts=new Map();
+  for(const l of all){
+    const e=address(l.email);
+    counts.set(e,(counts.get(e)||0)+1);
+    for(const h of l.history||[]) if(["Disiscrizione","Opposizione","Revoca"].includes(h.status))
+      restricted.add(address(h.email));
+  }
+  const emails=new Set(rows.map(l=>address(l.email)).filter(Boolean));
+  const eligible=all.filter(l=>{
+    const e=address(l.email);
+    return emails.has(e)&&counts.get(e)===1&&!restricted.has(e)&&!l.permission&&!l.history?.length&&
+      !l.formId&&!l.hold&&!l.sent&&!l.pending&&!l.active&&!l.reply&&l.stage<2;
+  });
+  const date=record?.date, ref=record?.ref?.trim();
+  const valid=!!(record?.confirmed===true && ref?.length>=6 && /^\d{4}-\d\d-\d\d$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date && date<=rome(Date.now()));
+  const selected=new Set(eligible);
+  return {count:eligible.length,valid,leads:valid?all.map(l=>selected.has(l)?
+    consent(l,"Consenso","Email commerciale Aura Consulting · autorizzazione scritta · "+date+" · "+ref+" · "+address(l.email)):l):all};
 }

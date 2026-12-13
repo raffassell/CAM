@@ -1,3 +1,4 @@
+import {writtenBatch} from "./daily.js";
 import Daily from "./Daily.jsx";
 import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -379,6 +380,7 @@ function App({ initial }) {
       {!rows.length && <p>Nessun lead trovato</p>}
     </div>
   );
+  const written = batch?.written && writtenBatch(batch.original,ls,batch.record);
   const actions = (
     <>
       <label className="btn">
@@ -394,7 +396,7 @@ function App({ initial }) {
             if (!f) return;
             try {
               const rows = csv(await f.text());
-              I({ rows: unique(rows, ls), total: rows.length });
+              I({ rows: unique(rows, ls), original:rows, total: rows.length, record:{} });
             } catch (err) {
               T(err.message);
             }
@@ -722,18 +724,22 @@ function App({ initial }) {
             <h2>
               {batch.rows.length} lead nuovi su {batch.total}
             </h2>
-            <p>
-              Duplicati e righe senza identificativo esclusi. Nessun consenso
-              importato.
-            </p>
+            <label><input type="checkbox" checked={!!batch.written} onChange={e=>I({...batch,written:e.target.checked,record:{}})}/> Registra autorizzazioni scritte per questo CSV</label>
+            {batch.written ? <div className="grid gap-2 my-3">
+              <p>{written.count} indirizzi registrabili, inclusi quelli già in CAM con email identica. Revoche e opposizioni restano escluse.</p>
+              <label>Data comune delle autorizzazioni <input type="date" onChange={e=>I({...batch,record:{...batch.record,date:e.target.value}})}/></label>
+              <label>Riferimento all’archivio delle conversazioni per email <input maxLength={180} placeholder="Cartella o registro, almeno 6 caratteri" onChange={e=>I({...batch,record:{...batch.record,ref:e.target.value}})}/></label>
+              <label><input type="checkbox" onChange={e=>I({...batch,record:{...batch.record,confirmed:e.target.checked}})}/> Confermo che ogni indirizzo ha autorizzato per iscritto le email commerciali di Aura Consulting e che la prova è rintracciabile per indirizzo.</label>
+              <p>Per date diverse usa Importa consensi. Se gli invii automatici sono attivi, gli idonei entreranno in coda.</p>
+            </div> : <p>Importazione senza consenso. I duplicati sono esclusi.</p>}
             {table(batch.rows.slice(0, 4).map(lead))}
             <div className="row mt-4">
               <button onClick={() => I(null)}>Annulla</button>
               <button
                 className="primary"
-                disabled={!batch.rows.length || busy}
+                disabled={busy || (batch.written ? !written.valid || !written.count : !batch.rows.length)}
                 onClick={() =>
-                  save({ leads: [...batch.rows.map(lead), ...ls] })
+                  save({ leads: batch.written ? written.leads : [...batch.rows.map(lead), ...ls] })
                 }
               >
                 Conferma importazione

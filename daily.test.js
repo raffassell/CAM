@@ -184,3 +184,35 @@ test("Aura · testo fisso per dentisti, nessun link o nota privata", async () =>
     /https?:|www\.|riservato|gestione social/i,
   );
 });
+
+import {scheduledRoom,writtenBatch} from "./daily.js";
+test("Fasce italiane, estate, inverno, fine settimana e tentativi ripetuti",()=>{
+ const at=s=>Date.parse(s+"Z");
+ const now=at("2026-12-14T08:15");
+ const d={daily:{mode:"scheduled",maps:true},leads:Array.from({length:12},(_,i)=>contact(i)),usage:{Gmail:[]}};
+ assert.equal(batch(d,now).length,3);
+ assert.equal(batch(d,now-1).length,0);
+ assert.equal(batch(d,now+45*60000).length,0);
+ assert.equal(batch(d,now-day).length,0);
+ assert.equal(batch(d,at("2026-07-06T07:15")).length,3);
+ for(const [stamp,n] of [["08:15",3],["09:30",2],["10:45",2],["14:30",3]]){
+   const t=at("2026-12-14T"+stamp);
+   assert.equal(scheduledRoom(d,t),n);
+   d.usage.Gmail.push(...Array(n).fill(t));
+   assert.equal(batch(d,t+1000).length,0);
+ }
+ assert.equal(scheduledRoom(d,now+day-1),0);
+});
+test("Prova comune solo CSV esatto, nessun consenso ereditato da Maps o ripristinato dopo STOP",()=>{
+ const rows=["Uno","Due","Tre"].map(name=>({name,email:name.toLowerCase()+"@example.org"}));
+ const old=[lead(rows[0]),consent(lead(rows[1]),"Disiscrizione","STOP"),lead({name:"Maps",email:"maps@example.org"})];
+ const r={date:"2025-01-01",ref:"Registro mail",confirmed:true};
+ const out=writtenBatch(rows,old,r);
+ assert.equal(out.count,2);
+ assert.equal(out.leads.length,4);
+ assert.equal(out.leads.filter(l=>l.permission==="Consenso").length,2);
+ assert.equal(out.leads.find(l=>l.name==="Due").permission,"Disiscrizione");
+ assert.ok(!out.leads.find(l=>l.name==="Maps").permission);
+ for(const bad of [{confirmed:false},{date:"2099-01-01"},{ref:""}])
+ assert.ok(!writtenBatch(rows,old,{...r,...bad}).valid);
+});

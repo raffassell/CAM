@@ -106,3 +106,18 @@ In Dashboard → Configura scegli Google Maps + bozze e approvazione e salva. Il
 Per tutti i primi contatti la dashboard usa il modello di Claudia, adattando obiettivo, risultato e appellativo al settore. Con GEMINI_KEY e quota disponibile, Gemini suggerisce solo una nota interna. Le bozze automatiche in dashboard vengono ricalcolate anche per le schede esistenti. I messaggi già salvati nelle sequenze manuali restano invariati.
 
 Per spedire, verifica prima Gmail, SIGNATURE, consensi, eventuale modulo collegato e opposizioni. Solo quando vuoi abilitare Gmail imposta SEND su true nelle variabili Actions. Dopo un ciclo riuscito controlla Coda e motivi di esclusione. La coda considera tutti i contatti idonei del CRM. Approva solo i testi e destinatari verificati. La conferma vale fino alla fine della giornata italiana e viene elaborata al ciclo successivo. Il workflow è programmato alle 00, 06, 12 e 18 UTC al minuto 23, con possibili ritardi. In questa modalità annunci e follow-up automatici sono sospesi. Le email pubbliche da sole non consentono invii.
+
+## Invii automatici lun–ven
+
+Per aggiornare una versione già pubblicata, carica Daily.jsx, daily.js, daily.test.js, main.jsx, worker.js e README.md nella radice di main. In .github/workflows/cloud.yml mantieni la riga cron esistente e aggiungi sotto, con lo stesso rientro:
+
+```yaml
+    - cron: "15 7,8 * * 1-5"
+    - cron: "30 8,9,13,14 * * 1-5"
+    - cron: "45 9,10 * * 1-5"
+```
+
+1. Lascia SEND su false durante la configurazione. Attendi Pubblica CAM e ricarica la dashboard.
+2. In Importa CSV puoi selezionare la registrazione delle autorizzazioni scritte. Usa un CSV con Azienda, Email e Settore. Sono accettate anche email già presenti. Per ogni lotto omogeneo indica la data effettiva comune e un riferimento che consenta di ritrovare la prova per ogni indirizzo. Conferma solo se le autorizzazioni coprono le offerte via email di Aura Consulting. Per date diverse usa Importa consensi con il modello disponibile, poi riattiva la modalità desiderata. Le schede Maps non ereditano autorizzazioni. Disiscrizioni e opposizioni restano escluse.
+3. In Configura scegli Google Maps + invii automatici lun–ven. Controlla la coda e il numero di idonei. Sono inclusi tutti i contatti autorizzati idonei del CRM. Quando vuoi attivare gli invii imposta la variabile Actions SEND su true. Servono CLOUD true, Gmail configurato e SIGNATURE. Per fermare gli invii imposta SEND su false e seleziona Solo raccolta. Gli invii già avviati possono completarsi.
+4. Prime email automatiche in ora italiana alle 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3). Il worker controlla il fuso Europe/Rome anche nei cambi d’ora. GitHub può ritardare o saltare esecuzioni. Finestra di 45 minuti, senza recuperi oltre la finestra. Anche gli avvii manuali in fascia possono inviare. Niente solleciti automatici in questa modalità. Dieci tentativi massimi nelle ultime 24 ore e nel giorno italiano, compresi eventuali test. Il numero effettivo può essere inferiore.
