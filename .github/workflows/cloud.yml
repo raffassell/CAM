@@ -2,6 +2,9 @@ name: Automazioni CAM
 on:
   schedule:
     - cron: "23 */6 * * *"
+    - cron: "15 7,8 * * 1-5"
+    - cron: "30 8,9,13,14 * * 1-5"
+    - cron: "45 9,10 * * 1-5"
   workflow_dispatch:
 permissions:
   contents: read
