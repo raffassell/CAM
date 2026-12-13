@@ -24,6 +24,7 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_SECRET: ${{ secrets.SUPABASE_SECRET }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           MODEL: ${{ vars.MODEL }}
           FEEDS: ${{ secrets.FEEDS }}
           KEYWORDS: ${{ secrets.KEYWORDS }}
