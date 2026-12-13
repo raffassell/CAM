@@ -213,7 +213,7 @@ test("Prova comune solo CSV esatto, nessun consenso ereditato da Maps o ripristi
  assert.equal(out.leads.filter(l=>l.permission==="Consenso").length,2);
  assert.equal(out.leads.find(l=>l.name==="Due").permission,"Disiscrizione");
  assert.ok(!out.leads.find(l=>l.name==="Maps").permission);
- for(const bad of [{confirmed:false},{date:"2099-01-01"},{ref:""}])
+ for(const bad of [{confirmed:false},{date:"2099-01-01"}])
  assert.ok(!writtenBatch(rows,old,{...r,...bad}).valid);
 });
 
@@ -222,11 +222,12 @@ test("Archivio esistente, anche Maps, senza duplicare o riattivare STOP",()=>{
  const a=lead({name:"Studio Uno",email:"uno@example.org",source:"Google Maps · Apify"});
  const b=consent(lead({name:"Studio Due",email:"due@example.org"}),"Disiscrizione","STOP");
  const all=[a,b];
- assert.equal(existingBatch(all).ids.length,0);
- assert.equal(existingBatch(all,"Archivio 2026",[a.id]).ids.length,0);
- const updated=existingBatch(all,"Archivio 2026");
+ assert.equal(existingBatch(all).ids.length,1);
+ assert.equal(existingBatch(all).leads[0].permission,undefined);
+ assert.equal(existingBatch(all,[a.id],true).ids.length,0);
+ const updated=existingBatch(all,[],true);
  assert.deepEqual(updated.ids,[a.id]);
  assert.equal(plan({leads:updated.leads}).total,1);
  assert.equal(updated.leads[1],b);
- assert.equal(existingBatch(updated.leads,"Archivio 2026").ids.length,0);
+ assert.equal(existingBatch(updated.leads,[],true).ids.length,0);
 });

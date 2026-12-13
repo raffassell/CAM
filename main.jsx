@@ -728,7 +728,6 @@ function App({ initial }) {
             {batch.written ? <div className="grid gap-2 my-3">
               <p>{written.count} indirizzi registrabili, inclusi quelli già in CAM con email identica. Revoche e opposizioni restano escluse.</p>
               <label>Data comune delle autorizzazioni <input type="date" onChange={e=>I({...batch,record:{...batch.record,date:e.target.value}})}/></label>
-              <label>Riferimento all’archivio delle conversazioni per email <input maxLength={180} placeholder="Cartella o registro, almeno 6 caratteri" onChange={e=>I({...batch,record:{...batch.record,ref:e.target.value}})}/></label>
               <label><input type="checkbox" onChange={e=>I({...batch,record:{...batch.record,confirmed:e.target.checked}})}/> Confermo che ogni indirizzo ha autorizzato per iscritto le email commerciali di Aura Consulting e che la prova è rintracciabile per indirizzo.</label>
               <p>Per date diverse usa Importa consensi. Se gli invii automatici sono attivi, gli idonei entreranno in coda.</p>
             </div> : <p>Importazione senza consenso. I duplicati sono esclusi.</p>}
