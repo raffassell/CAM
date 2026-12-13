@@ -152,7 +152,7 @@ test("caselle aziendali esplicite e controlli MX", async () => {
   assert(!(await checkMail(l, async () => [{ exchange: "." }])));
   assert(await checkMail(l, async () => [{ exchange: "mx.example.org" }]));
 });
-test("Aura · oggetti diversi, stessa offerta, nessun link o nota privata", async () => {
+test("Aura · testo fisso per dentisti, nessun link o nota privata", async () => {
   const { drafts } = await import("./core.js");
   const l = {
     name: "Studio Aurora",
@@ -163,16 +163,20 @@ test("Aura · oggetti diversi, stessa offerta, nessun link o nota privata", asyn
   };
   const a = proposal(l),
     b = proposal({ ...l, variant: "B" });
-  assert.notEqual(a.subject, b.subject);
+  assert.equal(a.subject, b.subject);
+  assert.equal(a.subject,"Un'idea per lo Studio Aurora");
+  const old=proposal({...l,name:"Studio Dentistico Esempio - Dentista a Milano",brief:{line:"margini clinici"}});
+  assert.equal(old.subject,"Un'idea per lo Studio Esempio");
+  assert.equal(old.body,a.body);
+  assert.ok(a.body.endsWith("Un saluto,\nClaudia\nAura Consulting"));
   assert.equal(a.body, b.body);
   assert.equal(drafts(l).body, a.body);
   for (const x of [
     "Claudia di Aura Consulting",
-    "Studio Aurora",
-    "prime visite",
-    "mini-audit gratuito",
+    "nuovi pazienti",
+    "Posso inviarvela nei prossimi giorni?",
     "15 minuti",
-    "utile",
+    "redditività",
   ])
     assert(a.body.includes(x));
   assert.doesNotMatch(

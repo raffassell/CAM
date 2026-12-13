@@ -94,8 +94,9 @@ export default function Daily({ data, save, db, busy, go }) {
           <summary className="accent cursor-pointer">Analisi e bozze recenti · {data.leads.filter(l=>l.brief).length} preparate</summary>
           <p>Le bozze sono interne. Solo la coda con consenso permette di approvare gli invii.</p>
           {data.leads.filter(l=>l.brief).slice(0,30).map(l=><details key={l.id} className="my-3">
-            <summary className="cursor-pointer">{l.name} · {l.brief.line?"Gemini":"Modello Aura"}</summary>
+            <summary className="cursor-pointer">{l.name} · Modello Aura</summary>
             <p>{l.brief.status} · {l.brief.action}</p>
+            {l.brief.line && <p>Nota interna Gemini · {l.brief.line}</p>}
             <p className="whitespace-pre-wrap my-2">{proposal(l).subject+"\n\n"+proposal(l).body}</p>
           </details>)}
         </details> : <p>Annunci e invii sospesi. Le email pubbliche non autorizzano contatti commerciali.</p>}

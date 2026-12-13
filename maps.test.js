@@ -47,12 +47,13 @@ import {proposal} from "./core.js";
 import {plan} from "./daily.js";
 test("Analisi Maps senza dati identificativi a Gemini e nessun consenso implicito",async()=>{
  const d=db();
- collect([{...row,website:"https://studio.example"}],d,target(0));
+ collect([{...row,website:"https://studio.example"}],d,target(1));
  let input;
  const line="Proporrei di misurare il margine per ogni prima visita prenotata.";
  await prepare(d,async(_,v)=>{input=v;return JSON.stringify([line])},async()=>"<form></form>");
  assert.doesNotMatch(input,/studio.example|Studio Uno|@/);
- assert.ok(proposal(d.leads[0]).body.includes(line));
+ assert.equal(d.leads[0].brief.line,line);
+ assert.ok(!proposal(d.leads[0]).body.includes(line));
  assert.equal(plan(d).total,0);
  assert.equal(await prepare(d,null),"");
 });
@@ -62,4 +63,14 @@ test("Sito e AI indisponibili, bozza Aura",async()=>{
  await prepare(d,async()=>{throw Error()});
  assert.equal(d.leads[0].brief.status,"Sito non disponibile");
  assert.match(proposal(d.leads[0]).body,/Aura Consulting/);
+});
+test("Modello Aura per tutta la rotazione e settore libero",()=>{
+ const results=["appuntamenti","prime visite","sopralluoghi","preventivi accettati","sopralluoghi","appuntamenti con i proprietari","trattamenti prenotati","prove su strada","abbonamenti","incarichi","vendite"];
+ results.forEach((result,i)=>{
+   const p=proposal({name:"Aurora",sector:i===10?"altro":target(i).sector,brief:{line:"nota privata"}});
+   assert.equal(p.subject,"Un'idea per Aurora");
+   assert.ok(p.body.includes("concretamente in "+result+"."));
+   assert.ok(p.body.endsWith("Un saluto,\nClaudia\nAura Consulting"));
+   assert.doesNotMatch(p.body,/nota privata/);
+ });
 });

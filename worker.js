@@ -1,3 +1,4 @@
+import { auraQuestion } from "./core.js";
 import {prepare} from "./prepare.js";
 import { maps } from "./maps.js";
 import { createClient } from "@supabase/supabase-js";
@@ -345,11 +346,11 @@ async function run() {
         Object.assign(l, proposal(l), { firstOnly: true, active: false });
       }
       const follow = !!l.sent;
-      const body =
-        (follow ? l.follow : l.body) +
-        "\n\n" +
-        env.SIGNATURE +
-        "\nPer non ricevere altri messaggi rispondi STOP.";
+      const signed = !follow && l.body === proposal(l).body;
+      const footer = "Per non ricevere altri messaggi rispondi STOP.";
+      const body = signed
+        ? l.body.replaceAll("\n","<br>").replace(auraQuestion,"<strong>"+auraQuestion+"</strong>")+"<br><br>"+footer
+        : (follow ? l.follow : l.body) + "\n\n" + env.SIGNATURE + "\n" + footer;
       const subject = (follow ? "Seguito · " : "") + l.subject;
       const raw = Buffer.from(
         [
@@ -358,7 +359,7 @@ async function run() {
             Buffer.from(subject.slice(0, 150)).toString("base64") +
             "?=",
           "MIME-Version: 1.0",
-          "Content-Type: text/plain; charset=UTF-8",
+          signed ? "Content-Type: text/html; charset=UTF-8" : "Content-Type: text/plain; charset=UTF-8",
           "Content-Transfer-Encoding: base64",
           "",
           Buffer.from(body)

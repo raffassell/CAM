@@ -125,73 +125,52 @@ export function eligible(l, all) {
     (!l.sent || (!l.followed && Date.now() - l.sent >= 4 * day))
   );
 }
-const segmenti = [
-  [
-    /odontoiatr|dentist|studio dentale/i,
-    "Quanto può investire lo studio per acquisire un nuovo paziente?",
-    "quante richieste diventano prime visite effettive e quanto costa acquisire un nuovo paziente",
-    "dalla richiesta di informazioni alla prima visita",
-  ],
-  [
-    /ristora|pizzeria|trattoria|bistrot/i,
-    "Quanto rende davvero una prenotazione?",
-    "quante prenotazioni si traducono in coperti effettivi e quale margine lascia ogni tavolo dopo la spesa pubblicitaria",
-    "dalla ricerca di un locale alla prenotazione",
-  ],
-  [
-    /hotel|alberg|turism|b&b|ospitalit/i,
-    "Quanto margine lasciano le prenotazioni dirette?",
-    "quanto costa ottenere prenotazioni dirette e quanto resta dopo i costi del soggiorno e della pubblicità",
-    "dalla ricerca di una camera alla conferma del soggiorno",
-  ],
-  [
-    /commerce|retail|negozio/i,
-    "Quanto resta di ogni ordine dopo la pubblicità?",
-    "quanto margine lascia ogni ordine dopo aver considerato prodotto, spedizioni, resi e pubblicità",
-    "dal primo clic al pagamento",
-  ],
-  [
-    /clinic|estetic|parrucch|salone/i,
-    "Quanto costa acquisire un nuovo cliente?",
-    "quante richieste si trasformano in appuntamenti effettivi e quanto costa acquisire un cliente",
-    "dal primo contatto all’appuntamento",
-  ],
-  [
-    /.*/,
-    "Quanto potete investire per acquisire un cliente?",
-    "quante richieste diventano vendite e quanto margine resta dopo i costi di acquisizione",
-    "dalla prima richiesta alla vendita",
-  ],
+const sectors = [
+  [/odontoiatr|dentist|studio dentale|clinica dentale/i,"nuovi pazienti","appuntamenti","il vostro studio"],
+  [/medicina estetica|clinica|medico|fisioterap/i,"nuovi pazienti","prime visite","la vostra struttura"],
+  [/fotovoltaic|solare/i,"nuovi impianti installati","sopralluoghi","la vostra azienda"],
+  [/infissi|serrament/i,"nuove commesse","preventivi accettati","la vostra azienda"],
+  [/edil|ristruttur/i,"nuovi lavori acquisiti","sopralluoghi","la vostra impresa"],
+  [/immobiliar/i,"nuovi incarichi di vendita","appuntamenti con i proprietari","la vostra agenzia"],
+  [/estetic|parrucch|salone/i,"nuovi clienti","trattamenti prenotati","il vostro centro"],
+  [/concessionari|autosal|vendita auto/i,"auto vendute","prove su strada","la vostra concessionaria"],
+  [/palestr|fitness/i,"nuovi iscritti","abbonamenti","la vostra palestra"],
+  [/commercialist|avvocat|studio professional|studio legale/i,"nuovi clienti","incarichi","il vostro studio"],
+  [/hotel|alberg|turism|b&b|ospitalit/i,"prenotazioni dirette","prenotazioni confermate","la vostra struttura"],
+  [/ristora|pizzeria|trattoria|bistrot/i,"coperti","prenotazioni","il vostro locale"],
+  [/commerce|retail|negozio/i,"ordini","acquisti","il vostro negozio"],
+  [/.*/,"nuovi clienti","vendite","la vostra attività"],
 ];
+export const auraQuestion = "Posso inviarvela nei prossimi giorni?";
+function message(goal,result,business) { return `Buongiorno,
+
+sono Claudia di Aura Consulting.
+
+Spesso, per aumentare il numero di ${goal}, si pensa subito di dover investire di più in pubblicità. In realtà, uno dei primi aspetti che analizziamo è quante richieste di informazioni si trasformano concretamente in ${result}.
+
+In Aura Consulting affianchiamo le aziende nella crescita del fatturato, mantenendo sempre sotto controllo i costi di acquisizione e la redditività.
+
+Mi piacerebbe prepararvi gratuitamente una breve analisi con tre opportunità di miglioramento specifiche per ${business}.
+
+${auraQuestion}
+
+Se preferite, possiamo anche confrontarci direttamente per 15 minuti.
+
+Un saluto,
+Claudia
+Aura Consulting`;
+
+}
 export function proposal(l) {
-  const name = String(l.name || "")
-    .trim()
-    .replace(/\s+/g, " ");
-  const [, question, metric, path] = segmenti.find(([re]) =>
-    re.test(l.sector || ""),
-  );
-  const subject =
-    l.variant === "A" ? question : "Un mini-audit gratuito per " + name;
-  const offer =
-    "Mini-audit gratuito per " +
-    name +
-    " sul percorso " +
-    path +
-    ", con tre interventi prioritari e una consulenza facoltativa di 15 minuti.";
-  const body = [
-    "Buongiorno,",
-    "sono Claudia di Aura Consulting. Affianchiamo le imprese per far crescere il fatturato e l’utile. Per " +
-      name +
-      " vorrei capire " +
-      metric +
-      ".",
-    l.brief?.line || "A volte una risposta più rapida o un modulo più semplice sul sito rendono più di un aumento del budget su Meta o Google.",
-    "Posso prepararvi un mini-audit gratuito con tre idee concrete per migliorare il percorso " +
-      path +
-      "?",
-    "Se vi interessa, basta rispondere “Sì”. Ve lo mando via email e, se vi fa comodo, possiamo commentarlo in una chiamata gratuita di 15 minuti.",
-  ].join("\n\n");
-  return { subject, body, offer };
+  const name = String(l.name || "").trim().replace(/\s+/g," ")
+    .split(/\s+[-–—|]\s+(?=dentist|odontoiatr|impiantolog|studio dentistico|clinica dentale)/i)[0]
+    .replace(/^studio (?:dentistico|odontoiatrico) (?=\S)/i,"Studio ")
+    .replace(/\s+s\.?r\.?l\.?$/i,"").trim();
+  const [,goal,result,business] = sectors.find(([re])=>re.test(l.sector || name));
+  const title = !name || name.length>65 || /^studio(?: dentistico| odontoiatrico)?$/i.test(name)
+    ? business : (/^studio\s/i.test(name) ? "lo " : "") + name;
+  return {subject:"Un'idea per "+title,body:message(goal,result,business),
+    offer:"Analisi gratuita con tre opportunità di miglioramento per "+title+" e confronto di 15 minuti."};
 }
 export function drafts(l) {
   return {

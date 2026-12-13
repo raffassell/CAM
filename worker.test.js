@@ -153,7 +153,7 @@ test("approvazione giornaliera, un solo invio anche su due esecuzioni", async ()
       ).toString();
       assert.match(raw, /To: prova@example.org/);
       const text = Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString();
-      assert.match(text, /Hotel Blu/);
+      assert.match(text, /prenotazioni dirette/); assert.ok(text.includes("<strong>Posso inviarvela nei prossimi giorni?</strong>")); assert.ok(!text.includes("Firma"));
       assert.match(text, /STOP/);
       return Response.json({ id: "m" });
     }
