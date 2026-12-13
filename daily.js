@@ -289,3 +289,25 @@ export function writtenBatch(rows,existing,record){
   return {count:eligible.length,valid,leads:valid?all.map(l=>selected.has(l)?
     consent(l,"Consenso","Email commerciale Aura Consulting · autorizzazione scritta · "+date+" · "+ref+" · "+address(l.email)):l):all};
 }
+
+export function existingBatch(leads,ref="",excluded=[]){
+  const next=leads.slice(),ids=[],skip=new Set(excluded);
+  if(ref.trim().length<6)return {leads:next,ids};
+  const blocked=new Set(),counts=new Map();
+  for(const l of leads){
+    const e=address(l.email);
+    counts.set(e,(counts.get(e)||0)+1);
+    for(const h of l.history||[]) if(["Disiscrizione","Opposizione","Revoca"].includes(h.status))
+      blocked.add(address(h.email));
+  }
+  leads.forEach((l,i)=>{
+    const email=address(l.email);
+    if(!email||counts.get(email)!==1||blocked.has(email)||skip.has(l.id)||l.permission||
+      l.history?.length||l.formId||l.authorized||l.hold||l.sent||l.pending||l.active||l.reply||l.meeting||l.stage>=2||l.mxFailed)return;
+    const updated=consent(l,"Consenso","Aura Consulting · autorizzazione scritta via email o messaggio · archivio con date individuali: "+ref.trim()+" · "+email);
+    if(reason(updated,leads.filter(x=>x!==l)))return;
+    ids.push(l.id);
+    next[i]=updated;
+  });
+  return {leads:next,ids};
+}

@@ -216,3 +216,17 @@ test("Prova comune solo CSV esatto, nessun consenso ereditato da Maps o ripristi
  for(const bad of [{confirmed:false},{date:"2099-01-01"},{ref:""}])
  assert.ok(!writtenBatch(rows,old,{...r,...bad}).valid);
 });
+
+import {existingBatch} from "./daily.js";
+test("Archivio esistente, anche Maps, senza duplicare o riattivare STOP",()=>{
+ const a=lead({name:"Studio Uno",email:"uno@example.org",source:"Google Maps · Apify"});
+ const b=consent(lead({name:"Studio Due",email:"due@example.org"}),"Disiscrizione","STOP");
+ const all=[a,b];
+ assert.equal(existingBatch(all).ids.length,0);
+ assert.equal(existingBatch(all,"Archivio 2026",[a.id]).ids.length,0);
+ const updated=existingBatch(all,"Archivio 2026");
+ assert.deepEqual(updated.ids,[a.id]);
+ assert.equal(plan({leads:updated.leads}).total,1);
+ assert.equal(updated.leads[1],b);
+ assert.equal(existingBatch(updated.leads,"Archivio 2026").ids.length,0);
+});

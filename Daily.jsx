@@ -2,7 +2,7 @@ import { registry, template } from "./registry.js";
 import React, { useState } from "react";
 import { Send, Settings2, ChevronDown, CheckCircle2 } from "lucide-react";
 import {
-  config,
+  config, existingBatch,
   plan,
   rome,
   batch,
@@ -11,6 +11,9 @@ import {
   proposal,
 } from "./daily.js";
 export default function Daily({ data, save, db, busy, go }) {
+  const [group,changeGroup]=useState(null);
+  const review=group && existingBatch(data.leads,group.ref);
+  const selection=group && existingBatch(data.leads,group.ref,group.skip);
   const [file, preview] = useState(null);
   const c = config(data),
     p = plan(data),
@@ -80,6 +83,7 @@ export default function Daily({ data, save, db, busy, go }) {
         {(!c.maps || c.mode!=="pause") && <button className="accent" onClick={() => preview({})}>
           Importa consensi
         </button>}
+        {c.mode==="scheduled" && <button className="btn" onClick={()=>changeGroup({ref:"",skip:[],original:data})}>Gestisci lotto esistente</button>}
         <button className="btn" onClick={() => set({maps:false,...c})}>
           <Settings2 />
           Configura
@@ -246,6 +250,22 @@ export default function Daily({ data, save, db, busy, go }) {
         </div>
       )}
       </>}
+      {group && <div className="overlay"><form className="card editor" onSubmit={async e=>{
+        e.preventDefault();
+        if(group.original!==data||!selection.ids.length||busy)return;
+        if(await save({leads:selection.leads},"Lotto aggiornato"))changeGroup(null);
+      }}>
+        <h2>Contatti già in CAM · tutte le fonti</h2>
+        <p>Indica dove ritrovare per indirizzo le autorizzazioni scritte con le relative date. Escludi gli indirizzi non coperti dall’archivio.</p>
+        <label>Riferimento all’archivio<input required minLength={6} maxLength={160} value={group.ref} onChange={e=>changeGroup({...group,ref:e.target.value})}/></label>
+        {review.ids.length>0 && <div style={{maxHeight:"30vh",overflowY:"auto"}}>
+          {data.leads.filter(l=>review.ids.includes(l.id)).map(l=><label key={l.id} className="flex gap-2"><input type="checkbox" checked={!group.skip.includes(l.id)} onChange={e=>changeGroup({...group,skip:e.target.checked?group.skip.filter(id=>id!==l.id):[...group.skip,l.id]})}/>{l.name} · {l.email}</label>)}
+        </div>}
+        <label key={JSON.stringify([group.ref,group.skip])}><input type="checkbox" required/> Confermo che ogni destinatario selezionato ha autorizzato per iscritto le email commerciali di Aura Consulting.</label>
+        <p>Con Gmail attivo gli idonei entreranno nella prossima fascia programmata.</p>
+        <div className="row"><button type="button" onClick={()=>changeGroup(null)}>Annulla</button>
+        <button className="primary" disabled={busy||!selection.ids.length||group.original!==data}>Registra {selection.ids.length} indirizzi</button></div>
+      </form></div>}
       {file && (
         <div className="overlay">
           <form
