@@ -1,3 +1,4 @@
+import {prepare} from "./prepare.js";
 import { maps } from "./maps.js";
 import { createClient } from "@supabase/supabase-js";
 import { day, consent, eligible } from "./core.js";
@@ -99,8 +100,10 @@ async function run() {
       problem("Apify",e);
     }
     await save();
-    if (failed) process.exitCode = 1;
-    return;
+    if (cfg.mode !== "review") {
+      if (failed) process.exitCode = 1;
+      return;
+    }
   }
   d.limits = { Gmail: cfg.limit, Gemini: 8 };
   d.usage ??= {};
@@ -143,8 +146,12 @@ async function run() {
     if (!result) throw Error();
     return result.slice(0, 12000);
   }
+  if (cfg.maps) {
+    const msg = await prepare(d,env.GEMINI_KEY && available("Gemini") ? ai : null);
+    if(msg){log(msg);await save();}
+  }
   if (
-    cfg.local &&
+    !cfg.maps && cfg.local &&
     cfg.city &&
     cfg.sector &&
     (d.discovery?.date !== rome(d.run) ||
@@ -158,7 +165,7 @@ async function run() {
       problem("Wikidata, verifica città e categoria", e);
     }
   }
-  if (cfg.local) {
+  if (!cfg.maps && cfg.local) {
     const contacts = await enrich(d);
     if (contacts.checked)
       log(
@@ -168,7 +175,7 @@ async function run() {
           contacts.found,
       );
   }
-  const sources = new Set([
+  const sources = new Set(cfg.maps ? [] : [
     ...(cfg.rss ? ["https://www.freelancer.com/rss.xml"] : []),
     ...(env.FEEDS || "").split(/\s+/).filter(Boolean).slice(0, 5),
   ]);
@@ -328,7 +335,7 @@ async function run() {
       enabled &&
       (!l.formId || (synced && !l.formMissing && cfg.form === l.formId)) &&
       available("Gmail") &&
-      (daily || eligible(l, d.leads))
+      (daily || (!cfg.maps && eligible(l, d.leads)))
     ) {
       if (daily) {
         if (!(await checkMail(l))) {

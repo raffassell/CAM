@@ -55,7 +55,7 @@ export default function Daily({ data, save, db, busy, go }) {
         <span className="initial" style={{ "--c": "#48e1b4" }}>
           <Send />
         </span>
-        <h2>{c.maps ? "Solo raccolta · Google Maps" : "Primi contatti di oggi"}</h2>
+        <h2>{c.maps ? c.mode==="review" ? "Google Maps · Bozze e approvazione" : "Solo raccolta · Google Maps" : "Primi contatti di oggi"}</h2>
         {!c.maps && c.mode === "pause" && db && (
           <button
             className="btn"
@@ -77,7 +77,7 @@ export default function Daily({ data, save, db, busy, go }) {
               : "Invia test a me"}
           </button>
         )}
-        {!c.maps && <button className="accent" onClick={() => preview({})}>
+        {(!c.maps || c.mode==="review") && <button className="accent" onClick={() => preview({})}>
           Importa consensi
         </button>}
         <button className="btn" onClick={() => set({maps:false,...c})}>
@@ -90,8 +90,17 @@ export default function Daily({ data, save, db, busy, go }) {
         <p className="mt-2">{data.maps?.query && [data.maps.date,data.maps.query.city,data.maps.query.sector,""].join(" · ")}
         {data.maps?.message || "In attesa della prima esecuzione"}</p>
         <p>In rubrica da Google Maps · {data.leads.filter(l=>l.source==="Google Maps · Apify").length}</p>
-        <p>Annunci e invii sospesi. Le email pubbliche non autorizzano contatti commerciali.</p>
-      </div> : <>
+        {c.mode==="review" ? <details className="my-4">
+          <summary className="accent cursor-pointer">Analisi e bozze recenti · {data.leads.filter(l=>l.brief).length} preparate</summary>
+          <p>Le bozze sono interne. Solo la coda con consenso permette di approvare gli invii.</p>
+          {data.leads.filter(l=>l.brief).slice(0,30).map(l=><details key={l.id} className="my-3">
+            <summary className="cursor-pointer">{l.name} · {l.brief.line?"Gemini":"Modello Aura"}</summary>
+            <p>{l.brief.status} · {l.brief.action}</p>
+            <p className="whitespace-pre-wrap my-2">{proposal(l).subject+"\n\n"+proposal(l).body}</p>
+          </details>)}
+        </details> : <p>Annunci e invii sospesi. Le email pubbliche non autorizzano contatti commerciali.</p>}
+      </div> : null}
+      {(!c.maps || c.mode==="review") && <>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 my-4">
         {[
           ["Inviati oggi", sent + " / " + c.limit],
@@ -324,7 +333,7 @@ export default function Daily({ data, save, db, busy, go }) {
               if (
                 await save(
                   {
-                    daily: edit.maps ? {...edit,mode:"pause",local:false,rss:false} : edit,
+                    daily: edit.maps ? {...edit,mode:edit.mode==="review"?"review":"pause",local:false,rss:false} : edit,
                     testRequested: null,
                     approval: null,
                     mailReady: false,
@@ -337,8 +346,15 @@ export default function Daily({ data, save, db, busy, go }) {
             }}
           >
             <h2>Acquisizione giornaliera</h2>
-            {control("maps", "Solo raccolta · Google Maps tramite Apify", "checkbox")}
-            {edit.maps ? <p>Solo piano Free. Una ricerca al giorno tra le 20 regioni, senza ristoranti. Consuma credito gratuito Apify. Salva solo attività con email. Sospende annunci, Gmail, Moduli e AI.</p> : <>
+            <label className="grid gap-1">Automazione
+              <select value={edit.maps ? edit.mode==="review"?"review":"collect":"other"}
+                onChange={e=>set({...edit,maps:e.target.value!=="other",mode:e.target.value==="review"?"review":"pause"})}>
+                <option value="collect">Solo raccolta · Google Maps</option>
+                <option value="review">Google Maps + bozze e approvazione</option>
+                <option value="other">Altre fonti e sequenze</option>
+              </select>
+            </label>
+            {edit.maps ? <p>Una ricerca al giorno con credito Apify Free. Annunci e sequenze sospesi. {edit.mode==="review"?"Analisi della homepage e bozze con Gemini o modello Aura. Gmail richiede consenso documentato e approvazione giornaliera.":"Invii e AI sospesi."}</p> : <>
             <label>
               Primo contatto
               <select

@@ -185,7 +185,7 @@ export function proposal(l) {
       " vorrei capire " +
       metric +
       ".",
-    "A volte una risposta più rapida o un modulo più semplice sul sito rendono più di un aumento del budget su Meta o Google.",
+    l.brief?.line || "A volte una risposta più rapida o un modulo più semplice sul sito rendono più di un aumento del budget su Meta o Google.",
     "Posso prepararvi un mini-audit gratuito con tre idee concrete per migliorare il percorso " +
       path +
       "?",

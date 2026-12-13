@@ -41,3 +41,25 @@ test("una sola ricerca al giorno anche con recupero differito",async()=>{
   assert.equal(d.leads.length,1);
   assert.equal(d.maps.index,1);
 });
+
+import {prepare} from "./prepare.js";
+import {proposal} from "./core.js";
+import {plan} from "./daily.js";
+test("Analisi Maps senza dati identificativi a Gemini e nessun consenso implicito",async()=>{
+ const d=db();
+ collect([{...row,website:"https://studio.example"}],d,target(0));
+ let input;
+ const line="Proporrei di misurare il margine per ogni prima visita prenotata.";
+ await prepare(d,async(_,v)=>{input=v;return JSON.stringify([line])},async()=>"<form></form>");
+ assert.doesNotMatch(input,/studio.example|Studio Uno|@/);
+ assert.ok(proposal(d.leads[0]).body.includes(line));
+ assert.equal(plan(d).total,0);
+ assert.equal(await prepare(d,null),"");
+});
+test("Sito e AI indisponibili, bozza Aura",async()=>{
+ const d=db();
+ collect([row],d,target(0));
+ await prepare(d,async()=>{throw Error()});
+ assert.equal(d.leads[0].brief.status,"Sito non disponibile");
+ assert.match(proposal(d.leads[0]).body,/Aura Consulting/);
+});
