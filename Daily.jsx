@@ -55,8 +55,8 @@ export default function Daily({ data, save, db, busy, go }) {
         <span className="initial" style={{ "--c": "#48e1b4" }}>
           <Send />
         </span>
-        <h2>Primi contatti di oggi</h2>
-        {c.mode === "pause" && db && (
+        <h2>{c.maps ? "Solo raccolta · Google Maps" : "Primi contatti di oggi"}</h2>
+        {!c.maps && c.mode === "pause" && db && (
           <button
             className="btn"
             disabled={busy}
@@ -77,14 +77,21 @@ export default function Daily({ data, save, db, busy, go }) {
               : "Invia test a me"}
           </button>
         )}
-        <button className="accent" onClick={() => preview({})}>
+        {!c.maps && <button className="accent" onClick={() => preview({})}>
           Importa consensi
-        </button>
-        <button className="btn" onClick={() => set(c)}>
+        </button>}
+        <button className="btn" onClick={() => set({maps:false,...c})}>
           <Settings2 />
           Configura
         </button>
       </div>
+      {c.maps ? <div className="mt-4">
+        <p>Italia · 40 città · 10 settori · fino a 15 schede al giorno</p>
+        <p className="mt-2">{data.maps?.query && [data.maps.date,data.maps.query.city,data.maps.query.sector,""].join(" · ")}
+        {data.maps?.message || "In attesa della prima esecuzione"}</p>
+        <p>In rubrica da Google Maps · {data.leads.filter(l=>l.source==="Google Maps · Apify").length}</p>
+        <p>Annunci e invii sospesi. Le email pubbliche non autorizzano contatti commerciali.</p>
+      </div> : <>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 my-4">
         {[
           ["Inviati oggi", sent + " / " + c.limit],
@@ -226,6 +233,7 @@ export default function Daily({ data, save, db, busy, go }) {
           </p>
         </div>
       )}
+      </>}
       {file && (
         <div className="overlay">
           <form
@@ -316,7 +324,7 @@ export default function Daily({ data, save, db, busy, go }) {
               if (
                 await save(
                   {
-                    daily: edit,
+                    daily: edit.maps ? {...edit,mode:"pause",local:false,rss:false} : edit,
                     testRequested: null,
                     approval: null,
                     mailReady: false,
@@ -329,6 +337,8 @@ export default function Daily({ data, save, db, busy, go }) {
             }}
           >
             <h2>Acquisizione giornaliera</h2>
+            {control("maps", "Solo raccolta · Google Maps tramite Apify", "checkbox")}
+            {edit.maps ? <p>Solo piano Free. Una ricerca al giorno tra le 20 regioni, senza ristoranti. Consuma credito gratuito Apify. Salva solo attività con email. Sospende annunci, Gmail, Moduli e AI.</p> : <>
             <label>
               Primo contatto
               <select
@@ -385,6 +395,7 @@ export default function Daily({ data, save, db, busy, go }) {
               <p>Titolo esatto della domanda di consenso</p>
               <p className="select-all mt-2">{permissionText(edit)}</p>
             </details>
+            </>}
             <div className="row mt-6">
               <button type="button" onClick={() => set(null)}>
                 Annulla
@@ -393,8 +404,8 @@ export default function Daily({ data, save, db, busy, go }) {
                 className="primary ml-auto"
                 disabled={
                   busy ||
-                  (edit.local && (!edit.city.trim() || !edit.sector.trim())) ||
-                  (edit.form &&
+                  (!edit.maps && edit.local && (!edit.city.trim() || !edit.sector.trim())) ||
+                  (!edit.maps && edit.form &&
                     (!edit.sender.trim() ||
                       !edit.privacy.startsWith("https://") ||
                       !/^[-_a-zA-Z0-9]{10,180}$/.test(edit.form)))

@@ -83,3 +83,18 @@ Il database MVP salva un documento JSONB con controllo di revisione ottimistico.
 In un ambiente cloud Node 24, esegui npm ci --ignore-scripts, npm test e npm run build. Per la demo npm run dev. Con Chromium disponibile in /usr/bin/chromium e Vite attivo sulla porta 5173 esegui node smoke.js in una seconda sessione. Per bloccare la demo in ambiente privato imposta VITE_PRIVATE=true insieme a VITE_SUPABASE_URL e VITE_SUPABASE_KEY. La pipeline Pages lo fa automaticamente. Non usare il server di sviluppo per la produzione.
 
 I test coprono CSV, consenso, scoring, estrazione HTML e RSS, blocco URL, worker con HTTP simulato e SQL con PGlite e identità simulate. La prova reale di OAuth, RLS su Supabase gestito, chiamate Gemini e deploy richiede gli account del titolare.
+
+## Solo raccolta da Google Maps tramite Apify
+
+1. Usa un account Apify Free. Controlla piano e credito su https://console.apify.com/billing e verifica le condizioni della fonte prima della raccolta. L'attore https://apify.com/compass/crawler-google-places consuma credito anche per estrarre le email dai siti. Non attivare piani a pagamento.
+2. In https://console.apify.com/settings/integrations crea un token dedicato. Occorre poter leggere piano e limiti, avviare l'attore, leggere esecuzioni e dataset. In GitHub apri Settings → Secrets and variables → Actions → Secrets → New repository secret. Salvalo come APIFY_TOKEN. Non usare Variables o VITE_ e non incollare il valore nel codice.
+3. Per aggiornamenti manuali del repository esistente, nel file .github/workflows/cloud.yml aggiungi la riga seguente sotto GEMINI_KEY, mantenendo lo stesso rientro.
+
+```yaml
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+```
+
+4. Lascia SEND su false, CLOUD su true. In CAM apri Dashboard → Configura, seleziona Solo raccolta e salva. Il worker sospende annunci, Gmail, Google Moduli e AI. Disattivando la raccolta gli invii rimangono in pausa. Prima di riattivarli verifica risposte, revoche e consensi.
+5. In GitHub vai in Actions → Automazioni CAM → Run workflow su main. Controlla la dashboard. Se Apify sta ancora lavorando, il prossimo ciclo recupera i risultati. Puoi rieseguire il workflow per recuperarli prima. In caso di risposta persa all'avvio controlla Runs su Apify. Per evitare doppi consumi CAM non ripete l'avvio lo stesso giorno italiano.
+
+Rotazione di 40 città in 20 regioni e 10 settori. Una ricerca al giorno, fino a 15 schede, tetto per esecuzione dell'attore di 0,50 USD sul credito Free. Se piano o credito disponibile non sono verificabili la ricerca resta sospesa. I consumi di altre app e le modifiche tariffarie possono ridurre il credito disponibile. Verifica le quote effettive su Apify. CAM importa una sola email pubblicata per attività, esclude duplicati e categorie di ristorazione riconoscibili e non attribuisce consensi. La classificazione e le email dipendono dalla fonte, la consegna non è verificata.

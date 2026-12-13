@@ -1,3 +1,4 @@
+import { maps } from "./maps.js";
 import { createClient } from "@supabase/supabase-js";
 import { day, consent, eligible } from "./core.js";
 import { read, feed, analyze } from "./public.js";
@@ -86,6 +87,21 @@ async function run() {
     await save();
   }
   const cfg = config(d);
+  if (cfg.maps === true) {
+    d.mailReady = false;
+    d.formReady = false;
+    d.services = "Solo raccolta · Gmail, Gemini e annunci sospesi";
+    try {
+      const result = await maps(d, env.APIFY_TOKEN, api, save);
+      if (result) log("Google Maps · " + result);
+    } catch (e) {
+      d.maps.message = "Errore Apify · controlla Automazioni e la console Apify";
+      problem("Apify",e);
+    }
+    await save();
+    if (failed) process.exitCode = 1;
+    return;
+  }
   d.limits = { Gmail: cfg.limit, Gemini: 8 };
   d.usage ??= {};
   for (const k in d.limits)
