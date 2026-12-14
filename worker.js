@@ -288,6 +288,8 @@ async function run() {
     if (l.mxFailed && Date.now() - l.mxFailed > day) delete l.mxFailed;
   const windowKey = slot(Date.now())?.key;
   const queue = new Set(batch(d));
+  if (cfg.mode==="scheduled" && windowKey)
+    log("Invii programmati · tentativi disponibili " + scheduledRoom(d) + " · destinatari in coda " + queue.size);
   const enabled = ["auto", "review", "scheduled"].includes(cfg.mode);
 
   d.services = [
@@ -374,6 +376,13 @@ async function run() {
       l.pending = Date.now();
       d.usage.Gmail.push(l.pending);
       await save();
+      if (cfg.mode==="scheduled" && slot(Date.now())?.key!==windowKey) {
+        d.usage.Gmail.pop();
+        delete l.pending;
+        log("Fine orario · messaggio rinviato");
+        await save();
+        break;
+      }
       try {
         const m = await gmail("/send", { raw });
         if (!m.id) throw Error("ricevuta");

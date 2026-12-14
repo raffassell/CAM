@@ -132,7 +132,7 @@ export default function Daily({ data, save, db, busy, go }) {
           {c.mode === "pause"
             ? "Invii in pausa"
             : c.mode === "scheduled"
-              ? "Lun–ven · ora italiana · 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3)"
+              ? "Lun–ven · totali progressivi · 09:15 fino a 3, 10:30 fino a 5, 11:45 fino a 7, 15:30 fino a 10 · recupero prima delle 18:00 italiane"
             : c.mode === "auto"
               ? "Automatico · 12–19 ora italiana"
               : signed
@@ -377,7 +377,7 @@ export default function Daily({ data, save, db, busy, go }) {
                 <option value="other">Altre fonti e sequenze</option>
               </select>
             </label>
-            {edit.maps ? <p>Una ricerca al giorno con credito Apify Free. Annunci e sequenze sospesi. {edit.mode==="scheduled"?"Senza approvazione, per tutti i contatti idonei del CRM con consenso. Ora italiana 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3). Massimo 10 in 24 ore. Ritardo ammesso inferiore a 45 minuti.":edit.mode==="review"?"Analisi della homepage e bozze con Gemini o modello Aura. Gmail richiede consenso documentato e approvazione giornaliera.":"Invii e AI sospesi."}</p> : <>
+            {edit.maps ? <p>Una ricerca al giorno con credito Apify Free. Annunci e sequenze sospesi. {edit.mode==="scheduled"?"Senza approvazione, per tutti i contatti idonei del CRM con consenso. Ora italiana 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3). Massimo 10 in 24 ore. Recupero automatico alla prima esecuzione utile prima delle 18:00.":edit.mode==="review"?"Analisi della homepage e bozze con Gemini o modello Aura. Gmail richiede consenso documentato e approvazione giornaliera.":"Invii e AI sospesi."}</p> : <>
             <label>
               Primo contatto
               <select

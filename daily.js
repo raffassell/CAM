@@ -249,21 +249,22 @@ export function importForms(d, form, entries) {
   return added;
 }
 
-// Finestre di 45 minuti in ora civile italiana. Nessun recupero fuori fascia.
+// Soglie cumulative in ora italiana. Gli arretrati scadono alle 18.
 export function slot(t) {
   const date = rome(t);
   if ([0,6].includes(new Date(date).getUTCDay())) return null;
   const minute = clock(t)*60 + new Date(t).getUTCMinutes();
-  for (const [start,limit] of [[555,3],[630,2],[705,2],[930,3]])
-    if (minute>=start && minute<start+45) return {key:date+"-"+start,limit};
-  return null;
+  if (minute < 555 || minute >= 1080) return null;
+  const limit = minute >= 930 ? 10 : minute >= 705 ? 7 : minute >= 630 ? 5 : 3;
+  return {key:date,limit};
 }
 export function scheduledRoom(d,t=Date.now()){
   const current=slot(t);
   if (!current) return 0;
   const attempts=d.usage?.Gmail || [];
-  const used=attempts.filter(x=>x>t-day || rome(x)===rome(t)).length;
-  return Math.max(0,Math.min(10-used,current.limit-attempts.filter(x=>slot(x)?.key===current.key).length));
+  const today=attempts.filter(x=>rome(x)===current.key).length;
+  const rolling=attempts.filter(x=>x>t-day || rome(x)===current.key).length;
+  return Math.max(0,Math.min(10-rolling,current.limit-today));
 }
 
 export function writtenBatch(rows,existing,record){

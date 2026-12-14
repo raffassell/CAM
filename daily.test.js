@@ -192,7 +192,7 @@ test("Fasce italiane, estate, inverno, fine settimana e tentativi ripetuti",()=>
  const d={daily:{mode:"scheduled",maps:true},leads:Array.from({length:12},(_,i)=>contact(i)),usage:{Gmail:[]}};
  assert.equal(batch(d,now).length,3);
  assert.equal(batch(d,now-1).length,0);
- assert.equal(batch(d,now+45*60000).length,0);
+ assert.equal(batch(d,now+45*60000).length,3);
  assert.equal(batch(d,now-day).length,0);
  assert.equal(batch(d,at("2026-07-06T07:15")).length,3);
  for(const [stamp,n] of [["08:15",3],["09:30",2],["10:45",2],["14:30",3]]){
@@ -230,4 +230,29 @@ test("Archivio esistente, anche Maps, senza duplicare o riattivare STOP",()=>{
  assert.equal(plan({leads:updated.leads}).total,1);
  assert.equal(updated.leads[1],b);
  assert.equal(existingBatch(updated.leads,[],true).ids.length,0);
+});
+
+test("14 dicembre, orari reali di GitHub, ripartenze e nessun doppione",()=>{
+ const d={daily:{mode:"scheduled",maps:true},leads:Array.from({length:15},(_,i)=>contact(i)),usage:{Gmail:[]}};
+ const seen=new Set();
+ for(const [stamp,n] of [["02:11",0],["08:57",3],["09:47",2],["10:37",0],["11:38",2],["14:20",0],["15:29",3],["19:47",0]]){
+   const t=Date.parse("2026-12-14T"+stamp+"Z");
+   const q=batch(d,t);
+   assert.equal(q.length,n);
+   for(const l of q){
+     assert.ok(!seen.has(l.id)&&batch(d,t).includes(l));
+     seen.add(l.id); l.sent=t; d.usage.Gmail.push(t);
+   }
+   assert.equal(batch(d,t+1000).length,0);
+ }
+ assert.equal(seen.size,10);
+});
+test("Recupero parziale, tetto mobile, chiusura alle 18 estiva e invernale",()=>{
+ const t=Date.parse("2026-12-15T16:59:59Z");
+ const d={usage:{Gmail:[t-day+1,t-3600000,t-3600000]}};
+ assert.equal(scheduledRoom(d,t),7);
+ assert.equal(scheduledRoom(d,t+1),8);
+ assert.equal(scheduledRoom(d,t+1000),0);
+ assert.equal(scheduledRoom({},Date.parse("2026-07-06T16:00Z")),0);
+ assert.equal(scheduledRoom({},Date.parse("2026-07-06T15:59Z")),10);
 });
