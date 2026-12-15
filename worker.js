@@ -1,10 +1,10 @@
-import { auraQuestion } from "./core.js";
+import { auraQuestion, reminder } from "./core.js";
 import {prepare} from "./prepare.js";
 import { maps } from "./maps.js";
 import { createClient } from "@supabase/supabase-js";
 import { day, consent, eligible } from "./core.js";
 import { read, feed, analyze } from "./public.js";
-import { scheduledRoom, slot, config, batch, proposal, rome, reason } from "./daily.js";
+import { followStep, scheduledRoom, slot, config, batch, proposal, rome, reason } from "./daily.js";
 import { discover, enrich, syncForm, checkMail } from "./sources.js";
 import { ingest } from "./registry.js";
 const env = process.env;
@@ -106,11 +106,11 @@ async function run() {
       return;
     }
   }
-  d.limits = { Gmail: cfg.limit, Gemini: 8 };
+  d.limits = { Gmail: cfg.limit, FollowUp: 20, Gemini: 8 };
   d.usage ??= {};
   for (const k in d.limits)
     d.usage[k] = (d.usage[k] || []).filter(
-      (t) => t > Date.now() - day || (k === "Gmail" && rome(t) === rome(d.run)),
+      (t) => t > Date.now() - day || (k !== "Gemini" && rome(t) === rome(d.run)),
     );
   const available = (k) => d.usage[k].length < d.limits[k];
   async function ai(task, input) {
@@ -333,13 +333,16 @@ async function run() {
         continue;
       }
     }
+    const step = cfg.maps && cfg.mode==="scheduled" && windowKey
+      ? followStep(l,d.leads) : 0;
     const daily = queue.has(l) && !reason(l, d.leads) && batch(d).includes(l);
     if (
       sending &&
       enabled &&
       (!l.formId || (synced && !l.formMissing && cfg.form === l.formId)) &&
-      available("Gmail") &&
-      (daily || (!cfg.maps && eligible(l, d.leads)))
+      (step ? available("FollowUp") :
+        (daily || (!cfg.maps && eligible(l, d.leads))) &&
+        available(l.sent ? "FollowUp" : "Gmail"))
     ) {
       if (daily) {
         if (!(await checkMail(l))) {
@@ -351,7 +354,7 @@ async function run() {
       const follow = !!l.sent;
       const signed = !follow && l.body === proposal(l).body;
       const footer = "Per non ricevere altri messaggi rispondi STOP.";
-      const body = signed
+      const body = step ? reminder(l,step) + "\n\n" + footer : signed
         ? l.body.replaceAll("\n","<br>").replace(auraQuestion,"<strong>"+auraQuestion+"</strong>")+"<br><br>"+footer
         : (follow ? l.follow : l.body) + "\n\n" + env.SIGNATURE + "\n" + footer;
       const subject = (follow ? "Seguito · " : "") + l.subject;
@@ -371,13 +374,14 @@ async function run() {
             .join("\r\n"),
         ].join("\r\n"),
       ).toString("base64url");
-      if (cfg.mode==="scheduled" && (!cfg.maps || !daily || !scheduledRoom(d) ||
-        slot(Date.now())?.key!==windowKey || !batch(d).includes(l))) continue;
+      if (cfg.mode==="scheduled" && (!cfg.maps || !windowKey || slot(Date.now())?.key!==windowKey ||
+        (!step && (!daily || !scheduledRoom(d) || !batch(d).includes(l))))) continue;
       l.pending = Date.now();
-      d.usage.Gmail.push(l.pending);
+      const attempts = follow ? d.usage.FollowUp : d.usage.Gmail;
+      attempts.push(l.pending);
       await save();
       if (cfg.mode==="scheduled" && slot(Date.now())?.key!==windowKey) {
-        d.usage.Gmail.pop();
+        attempts.pop();
         delete l.pending;
         log("Fine orario · messaggio rinviato");
         await save();
@@ -388,14 +392,17 @@ async function run() {
         if (!m.id) throw Error("ricevuta");
         l.messageId = m.id;
         if (follow) {
-          l.followed = Date.now();
+          if (step===1) l.followOne = Date.now();
+          else if (step===2) l.followTwo = Date.now();
+          else l.followed = Date.now();
           l.active = false;
         } else {
+          l.sentTo = l.email;
           l.sent = Date.now();
           l.stage = Math.max(l.stage, 2);
         }
         delete l.pending;
-        log("Invio accettato da Gmail");
+        log(follow ? "Follow-up " + (step || 1) + " accettato da Gmail" : "Invio accettato da Gmail");
       } catch (e) {
         problem("invio, controllare Gmail", e);
       }

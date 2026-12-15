@@ -146,11 +146,13 @@ function message(goal,result,business) { return `Buongiorno,
 
 sono Claudia di Aura Consulting.
 
-Spesso, per aumentare il numero di ${goal}, si pensa subito di dover investire di più in pubblicità. In realtà, uno dei primi aspetti che analizziamo è quante richieste di informazioni si trasformano concretamente in ${result}.
+${goal==="nuovi pazienti" ? `Quando uno studio vuole acquisire nuovi pazienti, la prima domanda che faccio è questa. Delle ultime dieci richieste, quante si sono trasformate in ${result} e quante hanno portato a un piano di cura accettato?
 
-In Aura Consulting affianchiamo le aziende nella crescita del fatturato, mantenendo sempre sotto controllo i costi di acquisizione e la redditività.
+Con Aura Check-Up™, il primo passo del Protocollo Aura 90™, analizziamo dove si interrompe questo percorso e quanto incide sulla redditività dello studio, prima di aumentare la spesa pubblicitaria.` : `Per aumentare il numero di ${goal}, partirei da un dato semplice. Quante delle ultime dieci richieste si sono trasformate in ${result}?
 
-Mi piacerebbe prepararvi gratuitamente una breve analisi con tre opportunità di miglioramento specifiche per ${business}.
+In Aura Consulting analizziamo il costo di acquisizione e il margine che resta su ogni vendita, prima di suggerire di investire di più in pubblicità.`}
+
+Vorrei prepararvi gratuitamente una scheda con tre verifiche pratiche per ${business}.
 
 ${auraQuestion}
 
@@ -170,7 +172,7 @@ export function proposal(l) {
   const title = !name || name.length>65 || /^studio(?: dentistico| odontoiatrico)?$/i.test(name)
     ? business : (/^studio\s/i.test(name) ? "lo " : "") + name;
   return {subject:"Un'idea per "+title,body:message(goal,result,business),
-    offer:"Analisi gratuita con tre opportunità di miglioramento per "+title+" e confronto di 15 minuti."};
+    offer:"Scheda gratuita con tre verifiche pratiche per "+title+" e confronto di 15 minuti."};
 }
 export function drafts(l) {
   return {
@@ -182,4 +184,18 @@ export function drafts(l) {
       l.name +
       " con tre idee per acquisire clienti tenendo sotto controllo costi e margini? Se vi fa comodo, possiamo parlarne anche in una chiamata di 15 minuti.",
   };
+}
+
+
+export function reminder(l,step) {
+  const [,goal,result]=sectors.find(([re])=>re.test(l.sector || l.name || ""));
+  const medical=goal==="nuovi pazienti";
+  const texts=[
+    null,
+    medical ? "Un esempio delle verifiche che vi proponevo. Prendete le ultime dieci richieste e distinguete chi non ha prenotato da chi ha prenotato ma non si è presentato. Nel primo caso guarderei come viene gestita la richiesta, nel secondo come viene confermata la visita." : `Un esempio delle verifiche che vi proponevo. Tra le richieste che non si sono trasformate in ${result}, quante si sono fermate prima del primo contatto e quante dopo la proposta? La risposta aiuta a capire dove intervenire.`,
+    medical ? "Due mesi con lo stesso numero di prime visite possono dare risultati molto diversi. Per capirne il motivo, nel nostro Aura Check-Up™ confrontiamo anche i piani di cura accettati e il margine che rimane dopo i costi dello studio." : "Due campagne possono generare lo stesso numero di richieste e lasciare margini molto diversi. Per confrontarle, partirei da quanto resta di ogni vendita dopo i costi diretti e la spesa per acquisire il cliente.",
+    "Vi scrivo un’ultima volta. Se più avanti vorrete rivedere il percorso dalla prima richiesta "+(medical?"alla visita":"alla vendita")+", vi basterà rispondere a questa email. Vi preparerò volentieri la scheda gratuita."
+  ];
+  const question=["","Vi sarebbe utile ricevere la scheda con le altre due verifiche?","Se preferite parlarne, possiamo dedicare 15 minuti a un esempio concreto. Vi interessa?",""];
+  return ["Buongiorno,",texts[step],question[step],"Un saluto,\nClaudia\nAura Consulting"].filter(Boolean).join("\n\n");
 }

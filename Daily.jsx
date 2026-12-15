@@ -108,9 +108,9 @@ export default function Daily({ data, save, db, busy, go }) {
       {(!c.maps || c.mode!=="pause") && <>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 my-4">
         {[
-          ["Inviati oggi", sent + " / " + c.limit],
+          ["Primi invii oggi", sent + " / " + c.limit],
           ["Con consenso e idonei", p.total],
-          ["Richieste pubbliche", data.requests.length],
+          ["Follow-up oggi", data.leads.reduce((n,l)=>n+[l.followOne,l.followTwo,l.followed].filter(t=>t && rome(t)===today).length,0)],
           [
             "Risposte di oggi",
             data.leads.filter((l) => l.replyAt && rome(l.replyAt) === today)
@@ -120,7 +120,7 @@ export default function Daily({ data, save, db, busy, go }) {
           <button
             key={a}
             className="block text-left"
-            onClick={() => (i === 1 ? show(!open) : go([5, 1, 4, 6][i]))}
+            onClick={() => (i === 1 ? show(!open) : go([5, 1, 5, 6][i]))}
           >
             <p>{a}</p>
             <b className="text-xl">{b}</b>
@@ -132,7 +132,7 @@ export default function Daily({ data, save, db, busy, go }) {
           {c.mode === "pause"
             ? "Invii in pausa"
             : c.mode === "scheduled"
-              ? "Lun–ven · totali progressivi · 09:15 fino a 3, 10:30 fino a 5, 11:45 fino a 7, 15:30 fino a 10 · recupero prima delle 18:00 italiane"
+              ? "Lun–ven · totali progressivi · 09:15 fino a 3, 10:30 fino a 5, 11:45 fino a 7, 15:30 fino a 10 · follow-up separati dopo 4, 10 e 17 giorni · recupero prima delle 18:00 italiane"
             : c.mode === "auto"
               ? "Automatico · 12–19 ora italiana"
               : signed
@@ -182,7 +182,7 @@ export default function Daily({ data, save, db, busy, go }) {
       {open && (
         <div className="mt-4">
           <p>
-            Massimo {c.limit} tentativi in 24 ore, inclusi i solleciti.
+            Massimo {c.limit} tentativi in 24 ore. I follow-up hanno un limite separato di 20.
             Rimangono {p.room}. Gli invii partono alla prossima esecuzione
             utile. Ogni risposta passa a te.
           </p>
@@ -377,7 +377,7 @@ export default function Daily({ data, save, db, busy, go }) {
                 <option value="other">Altre fonti e sequenze</option>
               </select>
             </label>
-            {edit.maps ? <p>Una ricerca al giorno con credito Apify Free. Annunci e sequenze sospesi. {edit.mode==="scheduled"?"Senza approvazione, per tutti i contatti idonei del CRM con consenso. Ora italiana 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3). Massimo 10 in 24 ore. Recupero automatico alla prima esecuzione utile prima delle 18:00.":edit.mode==="review"?"Analisi della homepage e bozze con Gemini o modello Aura. Gmail richiede consenso documentato e approvazione giornaliera.":"Invii e AI sospesi."}</p> : <>
+            {edit.maps ? <p>Una ricerca al giorno con credito Apify Free. Annunci sospesi. {edit.mode==="scheduled"?"Senza approvazione, per tutti i contatti idonei del CRM con consenso. Ora italiana 09:15 (3), 10:30 (2), 11:45 (2), 15:30 (3). Massimo 10 in 24 ore. Recupero automatico alla prima esecuzione utile prima delle 18:00.":edit.mode==="review"?"Analisi della homepage e bozze con Gemini o modello Aura. Gmail richiede consenso documentato e approvazione giornaliera.":"Invii e AI sospesi."}</p> : <>
             <label>
               Primo contatto
               <select
@@ -392,7 +392,7 @@ export default function Daily({ data, save, db, busy, go }) {
               </select>
             </label>
             <label>
-              Limite di tentativi Gmail in 24 ore
+              Limite dei primi tentativi Gmail in 24 ore
               <select
                 value={edit.limit}
                 onChange={(e) => set({ ...edit, limit: +e.target.value })}
@@ -404,7 +404,7 @@ export default function Daily({ data, save, db, busy, go }) {
             <p>
               Salvando annulli la coda approvata. La modalità automatica usa
               tutti i lead idonei con consenso, anche quelli già presenti. Le
-              sequenze autorizzate separatamente condividono il limite e
+              sequenze con follow-up separati (giorni 4, 10 e 17 in modalità programmata)
               ripartono uscendo dalla pausa.
             </p>
             {control("local", "Ricerca giornaliera su Wikidata", "checkbox")}

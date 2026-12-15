@@ -236,3 +236,37 @@ test("prova tecnica solo al mittente con invii commerciali spenti", async () => 
     global.fetch = original;
   }
 });
+
+test("Campagna programmata con 10 primi invii già consumati, tre follow-up e stop",async t=>{
+  const now=Date.parse("2026-12-18T10:00:00Z");
+  t.mock.method(Date,"now",()=>now);
+  const make=i=>({...consent(lead({name:"Studio Demo",email:"a"+i+"@example.org"}),"Consenso","prova"),
+    firstOnly:true,stage:2,sent:now-4*day,subject:"Demo"});
+  const row={rev:0,data:{daily:{mode:"scheduled",maps:true},log:[],requests:[],
+    usage:{Gmail:Array(10).fill(now)},leads:[make(1),{...make(2),sent:now-10*day,followOne:now-6*day},
+      {...make(7),sent:now-17*day,followOne:now-13*day,followTwo:now-7*day},make(3),{...make(4),followed:now},{...make(5),hold:true},{...make(6),pending:now}]}};
+  const old={...process.env};
+  t.after(()=>{process.env=old});
+  Object.assign(process.env,{SUPABASE_URL:"https://demo.example",SUPABASE_SECRET:"test",REFRESH:"test",SEND:"true",SIGNATURE:"Firma",APIFY_TOKEN:"",FEEDS:""});
+  let sends=0;
+  t.mock.method(global,"fetch",async(url,options={})=>{
+    const u=String(url);
+    if(u.includes("demo.example")){
+      if(options.body)Object.assign(row,JSON.parse(options.body));
+      return Response.json(row);
+    }
+    if(u.includes("oauth2"))return Response.json({access_token:"test"});
+    if(u.endsWith("/send"))return Response.json({id:String(++sends)});
+    if(u.includes("messages?"))return Response.json({messages:u.includes("a3%40")?[{id:"stop"}]:[]});
+    return Response.json({snippet:"STOP"});
+  });
+  await import("./worker.js?scheduledFollow");
+  await import("./worker.js?scheduledRepeat");
+  assert.equal(sends,3);
+  assert.equal(row.data.usage.Gmail.length,10);
+  assert.equal(row.data.usage.FollowUp.length,3);
+  assert.equal(row.data.leads[0].followOne,now);
+  assert.equal(row.data.leads[1].followTwo,now);
+  assert.equal(row.data.leads[2].followed,now);
+  assert.equal(row.data.leads[3].reply,"STOP");
+});

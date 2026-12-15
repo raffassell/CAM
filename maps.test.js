@@ -69,7 +69,7 @@ test("Modello Aura per tutta la rotazione e settore libero",()=>{
  results.forEach((result,i)=>{
    const p=proposal({name:"Aurora",sector:i===10?"altro":target(i).sector,brief:{line:"nota privata"}});
    assert.equal(p.subject,"Un'idea per Aurora");
-   assert.ok(p.body.includes("concretamente in "+result+"."));
+   assert.ok(p.body.includes("in "+result));
    assert.ok(p.body.endsWith("Un saluto,\nClaudia\nAura Consulting"));
    assert.doesNotMatch(p.body,/nota privata/);
  });

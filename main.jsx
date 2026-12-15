@@ -938,7 +938,10 @@ function Editor({ edit, E, ls, save, busy, T }) {
               "Email · firma e istruzione STOP aggiunte all’invio",
               true,
             )}
-            {field("follow", "Sollecito dopo 4 giorni", true)}
+            {l.firstOnly && l.sent ? <label>
+              <input type="checkbox" checked={!!l.followStop}
+                onChange={e=>change({followStop:e.target.checked})} /> Sospendi i follow-up automatici
+            </label> : field("follow", "Sollecito dopo 4 giorni", true)}
             {field("wa", "WhatsApp · solo bozza", true)}
             {field("reply", "Risposta ricevuta", true)}
             <p>{l.classification}</p>
@@ -956,6 +959,7 @@ function Editor({ edit, E, ls, save, busy, T }) {
                 type="checkbox"
                 checked={!!l.active}
                 disabled={
+                  !!l.firstOnly ||
                   !db ||
                   !allowed(l, ls) ||
                   !!l.pending ||
@@ -1110,9 +1114,9 @@ function Modules({ page, data, E, save }) {
           Consumi CAM nelle ultime 24 ore rispetto ai limiti interni. Controlla
           le quote effettive presso i fornitori.
         </p>
-        {["Gmail", "Gemini"].map((k) => (
+        {["Gmail", "FollowUp", "Gemini"].map((k) => (
           <h2 className="my-4" key={k}>
-            {k}　
+            {k==="FollowUp"?"Follow-up":k}　
             {data.usage?.[k]?.filter((t) => t > Date.now() - day).length || 0} /{" "}
             {data.limits?.[k] ?? "—"}
           </h2>
@@ -1129,7 +1133,7 @@ function Modules({ page, data, E, save }) {
     <div className="card">
       {page === 5 && (
         <p>
-          Apri un lead e scegli Messaggi per preparare la sequenza. Qualsiasi
+          In modalità programmata CAM controlla i follow-up dopo 4, 10 e 17 giorni. Per sospenderli apri il lead e scegli Messaggi. Qualsiasi
           risposta interrompe il sollecito.
         </p>
       )}
@@ -1151,6 +1155,10 @@ function Modules({ page, data, E, save }) {
                     ? "Da verificare"
                     : l.followed
                       ? "Completata"
+                      : l.firstOnly && l.sent && data.daily?.mode==="scheduled" && data.daily?.maps
+                        ? l.reply || l.replyAt || l.hold || l.followStop || l.stage!==2 || l.meeting || !allowed(l,leads) || Date.now()-l.sent>=30*day
+                          ? "Sequenza interrotta"
+                          : l.followTwo ? "Follow-up 2 inviato · terzo da verificare" : l.followOne ? "Follow-up 1 inviato · secondo da verificare" : "Primo invio effettuato · follow-up da verificare"
                       : l.active
                         ? l.sent
                           ? "In attesa di sollecito"

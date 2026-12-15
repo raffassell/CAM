@@ -313,3 +313,15 @@ export function existingBatch(leads,excluded=[],confirmed=false){
   });
   return {leads:next,ids};
 }
+
+export function followStep(l, all, t=Date.now()) {
+  if (!l.firstOnly || !l.sent || !l.subject?.trim() || l.stage!==2 ||
+      l.replyAt || l.followed || l.followStop || t-l.sent>=30*day ||
+      (l.sentTo && l.sentTo!==l.email) || !slot(t)) return 0;
+  // Riutilizza i controlli del primo contatto mantenendo l'identità per i duplicati.
+  const candidate={...l,sent:null,stage:0};
+  if (reason(candidate,all.map(x=>x===l?candidate:x))) return 0;
+  if (!l.followOne) return t-l.sent>=4*day ? 1 : 0;
+  if (l.followTwo) return t-l.sent>=17*day && t-l.followTwo>=4*day ? 3 : 0;
+  return t-l.sent>=10*day && t-l.followOne>=4*day ? 2 : 0;
+}
