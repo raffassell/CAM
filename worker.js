@@ -1,3 +1,5 @@
+import {ingestAura} from "./aura.js";
+import {processAura} from "./aura-worker.js";
 import { auraQuestion, reminder } from "./core.js";
 import {prepare} from "./prepare.js";
 import { maps } from "./maps.js";
@@ -88,6 +90,7 @@ async function run() {
     );
     await save();
   }
+  if(d.auraInbox?.length){ingestAura(d);log("Aura · eventi elaborati");await save()}
   const cfg = config(d);
   if (cfg.maps === true) {
     d.mailReady = false;
@@ -299,8 +302,10 @@ async function run() {
     "RSS " + (sources.size ? "configurato" : "assente"),
   ].join(" · ");
   await save();
+  if(token && d.leads.some(l=>l.aura))await processAura(d,gmail,save,log,sending&&enabled,problem);
   let scans = 0;
   for (const l of d.leads) {
+    if(l.aura||l.booking)continue;
     if (
       token &&
       l.sent &&

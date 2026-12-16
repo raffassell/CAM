@@ -1,3 +1,4 @@
+import Aura from "./Aura.jsx";
 import {writtenBatch} from "./daily.js";
 import Daily from "./Daily.jsx";
 import React, { useState as state, useEffect } from "react";
@@ -76,6 +77,7 @@ const pages = [
   "Test A/B",
   "Consensi",
   "Automazioni",
+  "Aura Check-Up™",
 ];
 const icons = [
   LayoutDashboard,
@@ -88,6 +90,7 @@ const icons = [
   FlaskConical,
   ShieldCheck,
   Activity,
+  Target,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -707,7 +710,7 @@ function App({ initial }) {
                         key={l.id}
                         onClick={() => E(l)}
                       >
-                        {l.name}
+                        {l.name}{l.booking?.status==="booked" && <small>Call prenotata</small>}
                         <strong>{score(l)}</strong>
                       </button>
                     ))}
@@ -1042,6 +1045,7 @@ function Modules({ page, data, E, save }) {
           ? l.reply
           : l.history?.length,
   );
+  if(page===10)return <Aura {...{data,save,E}}/>;
   if (page === 4)
     return (
       <div className="card">
@@ -1114,7 +1118,7 @@ function Modules({ page, data, E, save }) {
           Consumi CAM nelle ultime 24 ore rispetto ai limiti interni. Controlla
           le quote effettive presso i fornitori.
         </p>
-        {["Gmail", "FollowUp", "Gemini"].map((k) => (
+        {["Gmail", "FollowUp", "Aura", "Gemini"].map((k) => (
           <h2 className="my-4" key={k}>
             {k==="FollowUp"?"Follow-up":k}　
             {data.usage?.[k]?.filter((t) => t > Date.now() - day).length || 0} /{" "}

@@ -55,6 +55,7 @@ function safe(s) {
   );
 }
 export function reason(l, all) {
+  if(l.aura||l.booking)return "Percorso Aura o Cal.com";
   if (
     l.sent ||
     l.stage >= 2 ||
