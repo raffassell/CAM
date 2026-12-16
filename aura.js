@@ -2,6 +2,11 @@ import { day, lead, allowed, consent, valid } from "./core.js";
 export const calendar = "https://cal.com/aura-consulting-meet/30min";
 export const days = [0, 1, 3, 5, 7, 10, 14];
 export const areas = {
+  volume: [
+    "volume di nuove richieste",
+    "Quante richieste in più potrebbe gestire lo studio con gli orari attuali?",
+    "contare gli spazi disponibili per le prime visite prima di aumentare la spesa",
+  ],
   agenda: [
     "richieste e prenotazioni",
     "Quante richieste ricevono una risposta mentre la persona sta ancora cercando una disponibilità?",
