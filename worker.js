@@ -1,3 +1,4 @@
+import {scan} from "./check91.js";
 import {ingestAura} from "./aura.js";
 import {processAura} from "./aura-worker.js";
 import { auraQuestion, reminder } from "./core.js";
@@ -115,7 +116,8 @@ async function run() {
     }
     await save();
     if (!["review","scheduled"].includes(cfg.mode)) {
-      if (failed) process.exitCode = 1;
+      if(d.autoScan||d.leads.some(l=>l.scanRequest)){await scan(d);await save()}
+  if (failed) process.exitCode = 1;
       return;
     }
   }
@@ -331,7 +333,7 @@ async function run() {
           const m = await gmail(
             "/" + found.messages[0].id + "?format=full&fields=snippet",
           );
-          l.replyAt = Date.now();
+          l.done91=false; l.replyAt = Date.now();
           l.reply = m.snippet || "Risposta ricevuta, verifica Gmail";
           l.active = false;
           if (
@@ -447,6 +449,7 @@ async function run() {
             "Restituisci solo una categoria fra Interesse, Rifiuto, Disiscrizione, Altro.",
             l.reply,
           );
+          if(/^interesse/i.test(l.classification)&&l.site&&!l.scan)l.scanRequest=true;
           l.classify = false;
         } else if (l.job && (social || l.report || !l.site)) {
           l.audit = await ai(
@@ -468,6 +471,7 @@ async function run() {
       }
   }
   await save();
+  if(d.autoScan||d.leads.some(l=>l.scanRequest)){await scan(d);await save()}
   if (failed) process.exitCode = 1;
 }
 await run().catch(() => {

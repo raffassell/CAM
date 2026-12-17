@@ -1,3 +1,4 @@
+import Revenue,{Brief} from "./Revenue.jsx";import "./rev.css";
 import Library from "./Library.jsx";
 import Social from "./Social.jsx";
 import Finder from "./Finder.jsx";
@@ -83,7 +84,7 @@ const pages = [
   "Automazioni",
   "Aura Check-Up™",
   "Cerca attività",
-  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto",
+  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto", "Priorità e ricavi",
 ];
 const icons = [
   LayoutDashboard,
@@ -97,7 +98,7 @@ const icons = [
   ShieldCheck,
   Activity,
   Target,
-  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn,
+  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn, Target,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -262,6 +263,7 @@ function App({ initial }) {
   async function save(changes, message = "Modifiche salvate") {
     if (busy) return;
     B(true);
+    if(changes.leads){const old=new Map(ls.map(v=>[v.id,v]));changes.leads=changes.leads.map(v=>v.stage===4&&old.get(v.id)?.stage!==4?{...v,wonAt:Date.now()}:v)}
     const next = { rev: row.rev + 1, data: { ...data, ...changes } };
     try {
       if (db) {
@@ -437,7 +439,7 @@ function App({ initial }) {
             <X />
           </button>
         </div>
-        {[0,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,10].map(i => { const a=pages[i];
+        {[0,17,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,10].map(i => { const a=pages[i];
           const Icon = icons[i];
           return (
             <React.Fragment key={a}>
@@ -511,6 +513,7 @@ function App({ initial }) {
           </div>
           {!page && (
             <>
+              <Brief {...{data,go}}/>
               <Daily {...{ data, save, db, busy, go }} />
               <section className="grid gap-4 grid-cols-2 xl:grid-cols-4">
                 {metrics.map(([a, Icon, c, test]) => (
@@ -726,7 +729,8 @@ function App({ initial }) {
             </div>
           )}
           {page===11 && <Finder {...{data,save,db,busy}}/>}
-          {page>=14 && <Library key={page} {...{data,save,db,busy,page,go}}/>}
+          {page===17 && <Revenue {...{data,save,busy,go}}/>}
+          {page>=14 && page<17 && <Library key={page} {...{data,save,db,busy,page,go}}/>}
           {page>=12 && page<14 && <Social {...{data,save,db,busy,page}}/>}
           {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}
         </article>

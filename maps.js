@@ -82,6 +82,7 @@ export function collect(rows, d, query, manual = false) {
       email: email || "",
       site,
       city,
+      rating:Number(r.totalScore)||0,reviews:Number(r.reviewsCount)||0,instagram:String(r.instagrams?.[0]||"").slice(0,250),facebook:String(r.facebooks?.[0]||"").slice(0,250),linkedin:String(r.linkedIns?.[0]||"").slice(0,250),
       phone: String(r.phoneUnformatted || r.phone || "").slice(0, 40),
       street: String(r.address || "").slice(0, 250),
       place: String(r.placeId || "").slice(0, 150),

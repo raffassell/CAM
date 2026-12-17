@@ -11,19 +11,11 @@ export const stages = [
 export const day = 86400000;
 export const blank = () => ({ leads: [], log: [], requests: [] });
 export const valid = (e) => /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(e);
-export function score(l) {
-  return (
-    10 +
-    (valid(l.email) ? 20 : 0) +
-    (l.phone ? 10 : 0) +
-    (l.site ? 10 : 0) +
-    (l.sector ? 10 : 0) +
-    (l.notes ? 10 : 0) +
-    (l.report ? 10 : 0) +
-    (l.reply ? 15 : 0) +
-    (l.meeting ? 5 : 0)
-  );
+export function points(l){
+const f=l.scan?.flags
+return {Recapiti:(valid(l.email)?15:0)+(l.phone?10:0),Settore:l.sector?10:0,Recensioni:(l.rating>=4?8:0)+(l.reviews>=20?7:0),Social:l.facebook||l.linkedin||l.instagram||l.ig?10:0,Sito:l.site?5:0,Opportunità:f?(!f.CTA?6:0)+(!f.Prenotazione?4:0)+(l.scan.speed<60?5:0):0,Interesse:/^interesse/i.test(l.classification||'')||l.meeting?20:0}
 }
+export function score(l){return Object.values(points(l)).reduce((a,b)=>a+b,0)}
 export function unique(rows, existing = []) {
   const seen = new Set(),
     out = [];
