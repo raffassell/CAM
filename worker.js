@@ -75,6 +75,16 @@ async function run() {
     row.rev++;
   }
   d.run = Date.now();
+  if(d.search?.queued||d.search?.pending){
+    try{
+      await maps(d,env.APIFY_TOKEN,api,save,true)
+    }catch(e){
+      d.search.message=d.search.pending?"Recupero alla prossima esecuzione":"Verifica la ricerca in Apify prima di riprovare"
+      problem("ricerca Maps",e)
+    }
+    log("Ricerca Maps · "+d.search.message)
+    await save()
+  }
   if (d.inbox?.length) {
     const imported = ingest(d.inbox, d.leads);
     d.leads = imported.leads;

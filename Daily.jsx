@@ -1,3 +1,4 @@
+import {preferences} from "./maps.js";
 import { registry, template } from "./registry.js";
 import React, { useState } from "react";
 import { Send, Settings2, ChevronDown, CheckCircle2 } from "lucide-react";
@@ -90,7 +91,7 @@ export default function Daily({ data, save, db, busy, go }) {
         </button>
       </div>
       {c.maps ? <div className="mt-4">
-        <p>Italia · 40 città · 10 settori · fino a 15 schede al giorno</p>
+        <button className="accent" onClick={()=>go(11)}>Scegli settori e cerca attività</button><p>Italia · 40 città · {preferences(data).active.length} settori · fino a 15 schede al giorno</p>
         <p className="mt-2">{data.maps?.query && [data.maps.date,data.maps.query.city,data.maps.query.sector,""].join(" · ")}
         {data.maps?.message || "In attesa della prima esecuzione"}</p>
         <p>In rubrica da Google Maps · {data.leads.filter(l=>l.source==="Google Maps · Apify").length}</p>

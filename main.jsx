@@ -1,3 +1,5 @@
+import Social from "./Social.jsx";
+import Finder from "./Finder.jsx";
 import Aura from "./Aura.jsx";
 import {writtenBatch} from "./daily.js";
 import Daily from "./Daily.jsx";
@@ -5,6 +7,7 @@ import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
+  MessageCircle, Camera,
   LayoutDashboard,
   Users,
   Columns3,
@@ -78,6 +81,8 @@ const pages = [
   "Consensi",
   "Automazioni",
   "Aura Check-Up™",
+  "Cerca attività",
+  "WhatsApp", "Instagram",
 ];
 const icons = [
   LayoutDashboard,
@@ -91,6 +96,7 @@ const icons = [
   ShieldCheck,
   Activity,
   Target,
+  Search, MessageCircle, Camera,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -430,7 +436,7 @@ function App({ initial }) {
             <X />
           </button>
         </div>
-        {pages.map((a, i) => {
+        {[0,1,2,3,4,11,12,13,5,6,7,8,9,10].map(i => { const a=pages[i];
           const Icon = icons[i];
           return (
             <React.Fragment key={a}>
@@ -718,7 +724,9 @@ function App({ initial }) {
               ))}
             </div>
           )}
-          {page > 2 && <Modules {...{ page, data, E, Q, q, save }} />}
+          {page===11 && <Finder {...{data,save,db,busy}}/>}
+          {page>=12 && <Social {...{data,save,db,busy,page}}/>}
+          {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}
         </article>
       </main>
       {batch && (
