@@ -1,0 +1,1443 @@
+name: Installa CAM 8 Social
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/CAM8-Social.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency: install-cam8
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Applica solo le modifiche previste
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/cam8.patch" <<'CAM8_PATCH'
+          diff --git a/Daily.jsx b/Daily.jsx
+          index e29fd08..27b53cd 100644
+          --- a/Daily.jsx
+          +++ b/Daily.jsx
+          @@ -1,3 +1,4 @@
+          +import {preferences} from "./maps.js";
+           import { registry, template } from "./registry.js";
+           import React, { useState } from "react";
+           import { Send, Settings2, ChevronDown, CheckCircle2 } from "lucide-react";
+          @@ -90,7 +91,7 @@ export default function Daily({ data, save, db, busy, go }) {
+                   </button>
+                 </div>
+                 {c.maps ? <div className="mt-4">
+          -        <p>Italia · 40 città · 10 settori · fino a 15 schede al giorno</p>
+          +        <button className="accent" onClick={()=>go(11)}>Scegli settori e cerca attività</button><p>Italia · 40 città · {preferences(data).active.length} settori · fino a 15 schede al giorno</p>
+                   <p className="mt-2">{data.maps?.query && [data.maps.date,data.maps.query.city,data.maps.query.sector,""].join(" · ")}
+                   {data.maps?.message || "In attesa della prima esecuzione"}</p>
+                   <p>In rubrica da Google Maps · {data.leads.filter(l=>l.source==="Google Maps · Apify").length}</p>
+          diff --git a/Finder.jsx b/Finder.jsx
+          new file mode 100644
+          index 0000000..1a651ce
+          --- /dev/null
+          +++ b/Finder.jsx
+          @@ -0,0 +1,210 @@
+          +import React, { useState } from "react";
+          +import Papa from "papaparse";
+          +import { preferences } from "./maps.js";
+          +function download(last) {
+          +  const csv = Papa.unparse(
+          +    last.list.map((l) => ({
+          +      Attività: l.name,
+          +      Settore: l.sector,
+          +      Città: l.city,
+          +      Indirizzo: l.street,
+          +      Telefono: l.phone,
+          +      Email: l.email,
+          +      Sito: l.site,
+          +      Stato: l.existing ? "Già presente" : "Nuovo",
+          +    })),
+          +    { delimiter: ";", escapeFormulae: /^\s*[=+@-]|^[\t\r\n]/ },
+          +  );
+          +  const a = document.createElement("a");
+          +  a.href = URL.createObjectURL(
+          +    new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }),
+          +  );
+          +  a.download = "CAM-" + last.query.city + "-" + last.query.sector + ".csv";
+          +  a.click();
+          +  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          +}
+          +export default function Finder({ data, save, db, busy }) {
+          +  const { active, off } = preferences(data),
+          +    [term, T] = useState(""),
+          +    [city, C] = useState(""),
+          +    [choice, S] = useState("");
+          +  const sector = active.includes(choice) ? choice : active[0],
+          +    job = data.search,
+          +    last = data.lastSearch;
+          +  const toggle = (x) =>
+          +    save(
+          +      {
+          +        mapPrefs: {
+          +          active: active.includes(x)
+          +            ? active.filter((v) => v !== x)
+          +            : [...active, x],
+          +          off: active.includes(x) ? [...off, x] : off.filter((v) => v !== x),
+          +        },
+          +      },
+          +      "Settori aggiornati",
+          +    );
+          +  const x = term.trim().replace(/\s+/g, " ").toLowerCase();
+          +  return (
+          +    <div
+          +      className="grid gap-5"
+          +      style={{ gridTemplateColumns: "minmax(0,1fr)" }}
+          +    >
+          +      <section className="card">
+          +        <h2>Settori commerciali · {active.length} attivi</h2>
+          +        <p className="my-3">
+          +          Le scelte si salvano subito per la rotazione quotidiana e le ricerche
+          +          manuali. Le schede che riportano un termine escluso nel nome o nelle
+          +          categorie vengono scartate.
+          +        </p>
+          +        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          +          {[...active, ...off]
+          +            .sort((a, b) => a.localeCompare(b, "it"))
+          +            .map((v) => (
+          +              <label
+          +                key={v}
+          +                style={{
+          +                  display: "flex",
+          +                  alignItems: "center",
+          +                  gap: 10,
+          +                  color: active.includes(v) ? "var(--green)" : "var(--muted)",
+          +                  overflowWrap: "anywhere",
+          +                }}
+          +              >
+          +                <input
+          +                  type="checkbox"
+          +                  style={{ width: 18, height: 18, accentColor: "var(--green)" }}
+          +                  checked={active.includes(v)}
+          +                  disabled={busy}
+          +                  onChange={() => toggle(v)}
+          +                />
+          +                {v}
+          +              </label>
+          +            ))}
+          +        </div>
+          +        <form
+          +          className="flex flex-wrap gap-3 mt-5"
+          +          onSubmit={async (e) => {
+          +            e.preventDefault();
+          +            if (
+          +              x &&
+          +              !active.includes(x) &&
+          +              !off.includes(x) &&
+          +              (await toggle(x))
+          +            )
+          +              T("");
+          +          }}
+          +        >
+          +          <input
+          +            style={{ flex: "1 1 190px", minWidth: 0 }}
+          +            aria-label="Nuovo settore"
+          +            placeholder="Es. clinica veterinaria"
+          +            maxLength={70}
+          +            value={term}
+          +            onChange={(e) => T(e.target.value)}
+          +          />
+          +          <button
+          +            className="btn"
+          +            disabled={busy || !x || [...active, ...off].includes(x)}
+          +          >
+          +            Aggiungi settore
+          +          </button>
+          +        </form>
+          +        {!active.length && (
+          +          <p role="status">Raccolta sospesa. Seleziona almeno un settore.</p>
+          +        )}
+          +      </section>
+          +      <section className="card">
+          +        <h2>Google Maps · Italia</h2>
+          +        <p className="my-3">
+          +          Fino a 50 schede al prossimo ciclo di Automazioni CAM. Limite di 0,50
+          +          USD sul credito gratuito Apify condiviso con la raccolta quotidiana.
+          +        </p>
+          +        <form
+          +          className="grid gap-3 sm:grid-cols-2"
+          +          onSubmit={(e) => {
+          +            e.preventDefault();
+          +            if (db && sector && city.trim())
+          +              save(
+          +                {
+          +                  search: {
+          +                    queued: true,
+          +                    query: { city: city.trim(), sector },
+          +                    message: "In coda",
+          +                  },
+          +                },
+          +                "Ricerca in coda",
+          +              );
+          +          }}
+          +        >
+          +          <label>
+          +            Attività
+          +            <select value={sector || ""} onChange={(e) => S(e.target.value)}>
+          +              {active.map((v) => (
+          +                <option key={v}>{v}</option>
+          +              ))}
+          +            </select>
+          +          </label>
+          +          <label>
+          +            Città
+          +            <input
+          +              placeholder="Ragusa"
+          +              value={city}
+          +              maxLength={90}
+          +              onChange={(e) => C(e.target.value)}
+          +            />
+          +          </label>
+          +          <button
+          +            className="primary"
+          +            disabled={
+          +              !db ||
+          +              busy ||
+          +              !city.trim() ||
+          +              !sector ||
+          +              !!job?.queued ||
+          +              !!job?.pending
+          +            }
+          +          >
+          +            Avvia ricerca
+          +          </button>
+          +        </form>
+          +        {!db && <p>Ricerca disattivata in demo.</p>}
+          +        {job && (
+          +          <p role="status" className="mt-4">
+          +            {job.query.sector} · {job.query.city} · {job.message}
+          +          </p>
+          +        )}
+          +      </section>
+          +      {last && (
+          +        <section className="card">
+          +          <h2>
+          +            Ultima ricerca completata · {last.query.sector} · {last.query.city}
+          +          </h2>
+          +          <p className="my-3">
+          +            {last.list.length} risultati · {last.added} nuovi ·{" "}
+          +            {last.list.length - last.added} già presenti
+          +          </p>
+          +          <button
+          +            className="btn"
+          +            disabled={!last.list.length}
+          +            onClick={() => download(last)}
+          +          >
+          +            Scarica CSV
+          +          </button>
+          +          {last.list.map((l, i) => (
+          +            <div
+          +              className="py-3"
+          +              style={{
+          +                borderBottom: "1px solid var(--line)",
+          +                overflowWrap: "anywhere",
+          +              }}
+          +              key={i}
+          +            >
+          +              <b>{l.name}</b> · {l.existing ? "Già presente" : "Importato"}
+          +              <p>{[l.city, l.email, l.phone].filter(Boolean).join(" · ")}</p>
+          +            </div>
+          +          ))}
+          +        </section>
+          +      )}
+          +    </div>
+          +  );
+          +}
+          diff --git a/SOCIAL.md b/SOCIAL.md
+          new file mode 100644
+          index 0000000..afb5a01
+          --- /dev/null
+          +++ b/SOCIAL.md
+          @@ -0,0 +1,40 @@
+          +# CAM 8 · Attivazione social
+          +
+          +Il caricamento su GitHub aggiorna CAM e pubblica il codice del Worker, senza credenziali. Il Worker va distribuito separatamente. Non sostituire aura-leads o cam7-bridge. Non modificare la configurazione Gmail.
+          +
+          +## WhatsApp
+          +
+          +Apri WhatsApp nella sidebar. La coda mostra fino a 10 schede alla volta. Un numero in rubrica non garantisce che usi WhatsApp. Utilizza il collegamento solo per persone che hanno richiesto WhatsApp. Controlla l’account aperto, soprattutto se sul telefono usi anche un numero personale. Il collegamento trasmette numero e bozza a WhatsApp. Conferma l’invio nell’app e poi premi Segna inviato in CAM. Nello Storico dopo tre giorni appare un promemoria. Registra le risposte o STOP a mano. CAM sospende le email ordinarie per la scheda segnata come contattata. STOP si estende alle schede con lo stesso telefono normalizzato. Le chat e le risposte WhatsApp non vengono lette automaticamente.
+          +
+          +## Instagram · configurazione una tantum
+          +
+          +1. In developers.facebook.com apri Le mie app e crea o seleziona un’app aziendale. Aggiungi Instagram con configurazione API tramite accesso Instagram (Instagram Login). Collega @auraconsultingofficial, accetta l’invito di test se richiesto e abilita l’accesso ai messaggi negli strumenti collegati di Instagram. Servono instagram_business_basic, instagram_business_manage_messages e instagram_business_manage_comments. Controlla accesso, revisione e modalità richiesti da Meta per gli utenti reali. Per le prove usa solo account di test associati.
+          +2. In Cloudflare apri Workers & Pages → Create → Worker. Crea cam8-instagram, apri Edit code, sostituisci tutto con il contenuto di instagram.js nella radice di raffassell/CAM e premi Deploy. Nessun binding D1. Usa un Worker dedicato e limita chi può modificarlo.
+          +3. In Settings → Variables and Secrets → Production aggiungi i valori seguenti. Salva e distribuisci. Non inserirli nei file GitHub, nella chat, nelle variabili VITE o negli screenshot.
+          +
+          +| Tipo | Nome | Valore |
+          +|---|---|---|
+          +| Text | SUPABASE_URL | URL base del progetto CAM senza slash finale o /rest/v1 |
+          +| Secret | SUPABASE_SECRET | Chiave segreta Supabase dedicata al Worker, preferibilmente sb_secret_ da Project Settings → API Keys. Ha privilegi elevati e supera RLS. Mantienila solo sul server |
+          +| Text | IG_ID | ID numerico dell’account professionale restituito da Instagram Login |
+          +| Secret | APP_SECRET | Segreto dell’app usato da Meta per la firma dei webhook Instagram |
+          +| Secret | VERIFY_TOKEN | Stringa casuale di almeno 32 caratteri generata da un gestore password, identica nella verifica Meta |
+          +| Secret | IG_TOKEN | Token di accesso Instagram dell’account professionale, a lunga durata. Pianifica il rinnovo prima della scadenza |
+          +| Text | GRAPH_VERSION | Versione Graph API attiva mostrata nella console Meta, con prefisso v e decimale |
+          +| Text | IG_SEND | false per la prima prova |
+          +| Secret | GEMINI_KEY | Facoltativa, solo progetto con quota gratuita e fatturazione disattivata |
+          +| Text | MODEL | Facoltativo, nome del modello Gemini gratuito disponibile senza prefisso models/ |
+          +
+          +4. Da Overview copia il dominio del nuovo Worker. In Meta → Instagram → Webhooks imposta come URL di callback https://DOMINIO-DEL-WORKER/instagram e come token di verifica il valore di VERIFY_TOKEN. Sottoscrivi messages e comments. Verifica anche la sottoscrizione dell’account professionale all’app nella configurazione Instagram. Se la console non la effettua, usa POST https://graph.instagram.com/VERSIONE/IG_ID/subscribed_apps con Authorization Bearer del token e campo subscribed_fields=messages,comments tramite un client API fidato. Non mettere il token nella URL. Se la verifica fallisce controlla dominio, percorso e token. Per errori 403 sui POST verifica il segreto di firma. Non disabilitare la firma.
+          +5. Con IG_SEND impostato a false invia un DM di prova da un account abilitato. In CAM → Instagram verifica la scheda e l’orario. Un test generico della console potrebbe usare un ID diverso e venire ignorato. Se la scheda non compare verifica la sottoscrizione e gli eventi in Cloudflare → Observability → Events. Nessun messaggio parte durante questa prova.
+          +6. Quando vuoi attivare le risposte imposta IG_SEND a true e distribuisci. Invia un nuovo DM INFO dall’account di test. Verifica sia la conversazione Instagram sia lo stato Inviato in CAM. La prova precedente non viene reinviata. Per spegnere riporta IG_SEND a false. Nessuna opzione di pagamento è richiesta dal codice.
+          +
+          +## Comportamento
+          +
+          +CAM registra DM testuali, risposte testuali alle storie e commenti principali ricevuti per l’ID configurato. Conserva fino a 20 eventi recenti in ingresso per scheda, più l’eventuale risposta. Gestisci la conservazione dei dati nel CRM. Non raccoglie profili estranei. Una richiesta esplicita con INFO, CHECKUP, CRESCITA, CALL o parole equivalenti può ricevere una sola risposta privata con il sito Aura e Cal.com entro 24 ore. Per i commenti viene usato il relativo ID. Nessuna sequenza successiva. Le altre conversazioni restano da leggere. Massimo cinque tentativi complessivi al giorno italiano. Errori o superamento del limite richiedono verifica manuale. Un esito incerto non genera nuovi tentativi automatici. Gestisco io e STOP interrompono le risposte automatiche per quel profilo. Rispondi manualmente nell’app Instagram.
+          +
+          +Gemini, se configurato, riceve solo parole chiave predefinite per classificare la richiesta. In sua assenza o in caso di errore CAM usa regole locali. Il testo in uscita è fisso. Un ID Instagram non consente di identificare da solo l’email usata su Cal.com. Se la prenotazione appartiene alla stessa scheda, CAM la rispetta. Se appare su una scheda separata usa Gestisco io sul relativo profilo. Nessun collegamento per semplice somiglianza del nome.
+          +
+          +## Google Maps
+          +
+          +Cerca attività permette di attivare o disattivare settori e aggiungerne di nuovi. Le ricerche partono al prossimo ciclo di Automazioni CAM e possono richiedere un ciclo aggiuntivo. Il CSV dell’ultima ricerca viene sostituito al completamento della successiva. Le nuove attività restano nel database. Il massimo è 50 schede, anche senza email, nei limiti del credito Apify Free disponibile.
+          diff --git a/Social.jsx b/Social.jsx
+          new file mode 100644
+          index 0000000..14c131e
+          --- /dev/null
+          +++ b/Social.jsx
+          @@ -0,0 +1,197 @@
+          +import React, { useState } from "react";
+          +import { phone, ready, draft } from "./social.js";
+          +const date = (t) => new Date(t).toLocaleString("it-IT");
+          +export default function Social({ data, save, db, busy, page }) {
+          +  const [q, Q] = useState(""),
+          +    [view, V] = useState("Coda");
+          +  const all = data.leads,
+          +    ig = page === 13;
+          +  const seen = new Set();
+          +  const rows = all.filter((l) => {
+          +    if (
+          +      ![l.name, l.sector, l.phone]
+          +        .join(" ")
+          +        .toLowerCase()
+          +        .includes(q.toLowerCase())
+          +    )
+          +      return false;
+          +    if (ig) return !!l.ig;
+          +    if (view === "Storico") return !!l.wa?.status;
+          +    const n = phone(l.phone);
+          +    if (!ready(l, all) || seen.has(n)) return false;
+          +    seen.add(n);
+          +    return true;
+          +  });
+          +  const mark = (l, status) =>
+          +    save(
+          +      {
+          +        leads: all.map((v) =>
+          +          v.id === l.id ||
+          +          (!ig &&
+          +            status === "STOP" &&
+          +            phone(l.phone) &&
+          +            phone(v.phone) === phone(l.phone))
+          +            ? {
+          +                ...v,
+          +                hold: true,
+          +                active: false,
+          +                followStop: true,
+          +                ...(ig
+          +                  ? {
+          +                      ig: {
+          +                        ...v.ig,
+          +                        manual: true,
+          +                        stop: status === "STOP" || v.ig.stop,
+          +                      },
+          +                    }
+          +                  : {
+          +                      stage: Math.max(v.stage, 2),
+          +                      wa: {
+          +                        status,
+          +                        at: Date.now(),
+          +                        history: [
+          +                          { status, at: Date.now() },
+          +                          ...(v.wa?.history || []),
+          +                        ],
+          +                      },
+          +                    }),
+          +              }
+          +            : v,
+          +        ),
+          +      },
+          +      "Stato aggiornato",
+          +    );
+          +  return (
+          +    <div
+          +      className="grid gap-4"
+          +      style={{ gridTemplateColumns: "minmax(0,1fr)" }}
+          +    >
+          +      <section className="card">
+          +        <h2>{ig ? "@auraconsultingofficial" : "WhatsApp · Invio assistito"}</h2>
+          +        <p className="my-3">
+          +          {ig
+          +            ? data.igLast
+          +              ? "Ultimo evento ricevuto il " + date(data.igLast)
+          +              : "Nessun evento ricevuto. Verifica il collegamento Meta con un DM di prova."
+          +            : "Apri la chat solo per chi ha richiesto il contatto su WhatsApp. Controlla il destinatario, invia e registra l’esito. Controlla la cronologia dopo 3 giorni."}
+          +        </p>
+          +        <div className="flex flex-wrap gap-2">
+          +          {!ig &&
+          +            ["Coda", "Storico"].map((v) => (
+          +              <button
+          +                className={view === v ? "primary" : "btn"}
+          +                key={v}
+          +                onClick={() => V(v)}
+          +              >
+          +                {v}
+          +              </button>
+          +            ))}
+          +          <input
+          +            style={{ flex: "1 1 190px", minWidth: 0 }}
+          +            placeholder="Cerca per attività o numero"
+          +            value={q}
+          +            onChange={(e) => Q(e.target.value)}
+          +          />
+          +        </div>
+          +        <p className="mt-3">
+          +          {rows.length} contatti{" "}
+          +          {!ig && view === "Coda" ? "· primi 10 disponibili" : ""}
+          +        </p>
+          +      </section>
+          +      {rows.slice(0, !ig && view === "Coda" ? 10 : undefined).map((l) => (
+          +        <section
+          +          key={l.id}
+          +          className="card"
+          +          style={{ overflowWrap: "anywhere" }}
+          +        >
+          +          <h2>{l.name}</h2>
+          +          {ig ? (
+          +            <>
+          +              <p>
+          +                {l.ig.stop
+          +                  ? "STOP"
+          +                  : l.ig.manual
+          +                    ? "In gestione"
+          +                    : l.ig.status || "Da leggere"}{" "}
+          +                · {l.ig.tag}
+          +              </p>
+          +              {l.ig.history.map((h, i) => (
+          +                <div className="my-3" key={i}>
+          +                  <small>
+          +                    {date(h.at)} · {h.kind}
+          +                  </small>
+          +                  <div>{h.text}</div>
+          +                </div>
+          +              ))}
+          +            </>
+          +          ) : l.wa?.status ? (
+          +            <>
+          +              <p>
+          +                {l.phone} ·{" "}
+          +                {l.wa.status === "Inviato" && Date.now() - l.wa.at >= 259200000
+          +                  ? "Verifica se ha risposto"
+          +                  : ""}
+          +              </p>
+          +              {l.wa.history.map((h) => (
+          +                <p key={h.at}>
+          +                  {date(h.at)} · {h.status}
+          +                </p>
+          +              ))}
+          +            </>
+          +          ) : (
+          +            <>
+          +              <p>
+          +                {l.phone} · {l.sector}
+          +              </p>
+          +              <div className="my-3">{draft(l)}</div>
+          +            </>
+          +          )}
+          +          <div className="flex flex-wrap gap-2 mt-3">
+          +            {!ig && !l.wa?.status && db && (
+          +              <a
+          +                className="primary btn"
+          +                target="_blank"
+          +                rel="noreferrer"
+          +                href={
+          +                  "https://wa.me/" +
+          +                  phone(l.phone) +
+          +                  "?text=" +
+          +                  encodeURIComponent(draft(l))
+          +                }
+          +              >
+          +                Apri WhatsApp
+          +              </a>
+          +            )}
+          +            {!(l.ig?.stop || l.wa?.status === "STOP") && (
+          +              <>
+          +                <button
+          +                  disabled={busy}
+          +                  className="btn"
+          +                  onClick={() =>
+          +                    mark(
+          +                      l,
+          +                      ig ? "Manuale" : l.wa?.status ? "Risposta" : "Inviato",
+          +                    )
+          +                  }
+          +                >
+          +                  {ig
+          +                    ? "Gestisco io"
+          +                    : l.wa?.status
+          +                      ? "Risposta ricevuta"
+          +                      : "Segna inviato"}
+          +                </button>
+          +                <button
+          +                  disabled={busy}
+          +                  className="btn"
+          +                  onClick={() => mark(l, "STOP")}
+          +                >
+          +                  STOP
+          +                </button>
+          +              </>
+          +            )}
+          +          </div>
+          +        </section>
+          +      ))}
+          +    </div>
+          +  );
+          +}
+          diff --git a/finder.test.js b/finder.test.js
+          new file mode 100644
+          index 0000000..4862bae
+          --- /dev/null
+          +++ b/finder.test.js
+          @@ -0,0 +1,75 @@
+          +import test from "node:test";
+          +import assert from "node:assert/strict";
+          +import { maps, target, collect } from "./maps.js";
+          +test("pausa totale senza consumo", async () => {
+          +  const d = { mapPrefs: { active: [], off: [] } };
+          +  assert.match(await maps(d, "mock", assert.fail, assert.fail), /sospesa/);
+          +});
+          +test("settori personalizzati e filtro ristorazione reversibile", () => {
+          +  const d = {
+          +    leads: [],
+          +    mapPrefs: { active: ["ristorazione"], off: ["hotel"] },
+          +  };
+          +  const q = target(40, d.mapPrefs.active);
+          +  assert.equal(q.sector, "ristorazione");
+          +  assert.equal(
+          +    collect(
+          +      ["Hotel", "Pizzeria"].map((title) => ({ title, countryCode: "IT" })),
+          +      d,
+          +      q,
+          +      true,
+          +    ),
+          +    1,
+          +  );
+          +  assert.equal(d.leads[0].name, "Pizzeria");
+          +});
+          +test("ricerca manuale, massimo 50 e deduplica", async () => {
+          +  const d = {
+          +    leads: [],
+          +    run: Date.now(),
+          +    search: { queued: true, query: target(0) },
+          +  };
+          +  let calls = 0;
+          +  async function api(u, o) {
+          +    if (u.endsWith("/me"))
+          +      return {
+          +        data: {
+          +          isPaying: false,
+          +          plan: {
+          +            id: "Free",
+          +            monthlyBasePriceUsd: 0,
+          +            monthlyUsageCreditsUsd: 5,
+          +          },
+          +        },
+          +      };
+          +    if (u.endsWith("/limits"))
+          +      return {
+          +        data: {
+          +          current: { monthlyUsageUsd: 1 },
+          +          limits: { maxMonthlyUsageUsd: 5 },
+          +        },
+          +      };
+          +    if (o.method) {
+          +      calls++;
+          +      assert.equal(JSON.parse(o.body).maxCrawledPlacesPerSearch, 50);
+          +      return {
+          +        data: {
+          +          id: "abc123",
+          +          status: "SUCCEEDED",
+          +          defaultDatasetId: "dataset123",
+          +        },
+          +      };
+          +    }
+          +    return Array.from({ length: 60 }, (_, i) => ({
+          +      title: "Studio " + i,
+          +      countryCode: "IT",
+          +    }));
+          +  }
+          +  for (let i = 0; i < 2; i++) await maps(d, "mock", api, async () => {}, true);
+          +  assert.equal(calls, 1);
+          +  assert.equal(d.leads.length, 50);
+          +  assert.equal(
+          +    collect([{ title: "Studio 0", countryCode: "IT" }], d, target(0), true),
+          +    0,
+          +  );
+          +});
+          diff --git a/instagram.js b/instagram.js
+          new file mode 100644
+          index 0000000..a7c92dc
+          --- /dev/null
+          +++ b/instagram.js
+          @@ -0,0 +1,318 @@
+          +// Worker Cloudflare autonomo. Nessuna credenziale nel codice.
+          +const day = 86400000;
+          +const digits = (v) => typeof v === "string" && /^\d{1,32}$/.test(v);
+          +const enc = new TextEncoder();
+          +export async function signed(raw, secret, header) {
+          +  if (!secret || !/^sha256=[a-f0-9]{64}$/.test(header || "")) return false;
+          +  const key = await crypto.subtle.importKey(
+          +    "raw",
+          +    enc.encode(secret),
+          +    { name: "HMAC", hash: "SHA-256" },
+          +    false,
+          +    ["verify"],
+          +  );
+          +  return crypto.subtle.verify(
+          +    "HMAC",
+          +    key,
+          +    Uint8Array.from(header.slice(7).match(/../g), (v) => parseInt(v, 16)),
+          +    enc.encode(raw),
+          +  );
+          +}
+          +export function events(body, id) {
+          +  const out = [];
+          +  if (body.object !== "instagram") return out;
+          +  for (const entry of body.entry || []) {
+          +    if (entry.id !== id) continue;
+          +    for (const m of entry.messaging || []) {
+          +      const v = m.message;
+          +      if (
+          +        m.recipient?.id !== id ||
+          +        !v?.mid ||
+          +        v.is_echo ||
+          +        v.is_deleted ||
+          +        !v.text
+          +      )
+          +        continue;
+          +      out.push({
+          +        user: m.sender?.id,
+          +        key: v.mid,
+          +        at: Number(m.timestamp),
+          +        text: v.text,
+          +        kind: v.reply_to?.story ? "Storia" : "DM",
+          +      });
+          +    }
+          +    for (const c of entry.changes || []) {
+          +      const v = c.value;
+          +      if (
+          +        c.field !== "comments" ||
+          +        !digits(v?.id) ||
+          +        !v.text ||
+          +        v.parent_id ||
+          +        v.media?.media_product_type === "LIVE"
+          +      )
+          +        continue;
+          +      out.push({
+          +        user: v.from?.id,
+          +        key: v.id,
+          +        at: Number(entry.time) * (entry.time < 1e12 ? 1000 : 1),
+          +        text: v.text,
+          +        kind: "Commento",
+          +        name: v.from?.username,
+          +      });
+          +    }
+          +  }
+          +  return out.filter(
+          +    (x) =>
+          +      digits(x.user) &&
+          +      x.user !== id &&
+          +      typeof x.text === "string" &&
+          +      typeof x.key === "string",
+          +  );
+          +}
+          +const stop =
+          +  /\b(stop|basta|annulla|cancella(?:mi)?|non scrivere|non contattarmi|non mi interessa|disiscrivimi)\b/i;
+          +const ask =
+          +  /\b(check[ -]?up|info|informazioni|crescita|call|prenotare|consulenza)\b/i;
+          +export async function decide(env, text) {
+          +  const words =
+          +    text
+          +      .toLowerCase()
+          +      .match(
+          +        /\b(call|prenotare|consulenza|checkup|info|agenda|margini|crescita|costi|budget|clienti|pazienti|fatturato|preventivo)\b/g,
+          +      ) || [];
+          +  const fallback = /call|prenotare|consulenza/i.test(text)
+          +    ? "Call"
+          +    : ask.test(text)
+          +      ? "Check-up"
+          +      : "Da leggere";
+          +  if (!env.GEMINI_KEY || !env.MODEL || !words.length) return fallback;
+          +  try {
+          +    const res = await fetch(
+          +      "https://generativelanguage.googleapis.com/v1beta/models/" +
+          +        encodeURIComponent(env.MODEL) +
+          +        ":generateContent",
+          +      {
+          +        method: "POST",
+          +        headers: {
+          +          "Content-Type": "application/json",
+          +          "x-goog-api-key": env.GEMINI_KEY,
+          +        },
+          +        body: JSON.stringify({
+          +          contents: [
+          +            {
+          +              parts: [
+          +                {
+          +                  text:
+          +                    "Classifica l’intento commerciale con una sola parola tra Call, Check-up, Preventivo, Altro. Parole chiave " +
+          +                    words.slice(0, 12).join(" "),
+          +                },
+          +              ],
+          +            },
+          +          ],
+          +        }),
+          +        signal: AbortSignal.timeout(4000),
+          +      },
+          +    );
+          +    const tag = (await res.json()).candidates[0].content.parts[0].text.trim();
+          +    if (["Call", "Check-up", "Preventivo", "Altro"].includes(tag))
+          +      return tag + " · Gemini";
+          +  } catch {}
+          +  return fallback;
+          +}
+          +async function update(env, fn) {
+          +  const endpoint = env.SUPABASE_URL + "/rest/v1/cam?id=eq.1&select=rev,data";
+          +  const headers = {
+          +    apikey: env.SUPABASE_SECRET,
+          +    "Content-Type": "application/json",
+          +    Prefer: "return=representation",
+          +  };
+          +  if (!headers.apikey.startsWith("sb_secret_"))
+          +    headers.Authorization = "Bearer " + headers.apikey;
+          +  for (let i = 0; i < 4; i++) {
+          +    const r = await fetch(endpoint, { headers, redirect: "error" });
+          +    if (!r.ok) throw Error("lettura");
+          +    const [{ rev, data }] = await r.json();
+          +    const result = fn(data);
+          +    if (result === undefined) return;
+          +    const w = await fetch(
+          +      endpoint.replace("rev,data", "rev") + "&rev=eq." + rev,
+          +      {
+          +        headers,
+          +        redirect: "error",
+          +        method: "PATCH",
+          +        body: JSON.stringify({ data, rev: rev + 1 }),
+          +      },
+          +    );
+          +    if (!w.ok) throw Error("scrittura");
+          +    if ((await w.json()).length) return result;
+          +  }
+          +  throw Error("conflitto");
+          +}
+          +export function reserve(d, x, env, now = Date.now()) {
+          +  let l = d.leads.find((v) => v.ig?.user === x.user);
+          +  if (l?.ig.keys.includes(x.key)) return;
+          +  if (!l) {
+          +    l = {
+          +      name: x.name ? "@" + x.name : "Instagram · " + x.user.slice(-6),
+          +      id: crypto.randomUUID(),
+          +      stage: 0,
+          +      email: "",
+          +      site: "",
+          +      phone: "",
+          +      sector: "",
+          +      notes: "",
+          +      source: "Instagram",
+          +      created: now,
+          +      variant: "A",
+          +      hold: true,
+          +      ig: { user: x.user, keys: [], history: [] },
+          +    };
+          +    d.leads.unshift(l);
+          +  }
+          +  const ig = l.ig;
+          +  ig.keys = [x.key, ...ig.keys].slice(0, 60);
+          +  ig.history = [
+          +    { at: x.at, kind: x.kind, text: x.text.slice(0, 600) },
+          +    ...ig.history,
+          +  ].slice(0, 20);
+          +  d.igLast = now;
+          +  if (stop.test(x.text)) ig.stop = true;
+          +  const age = now - x.at;
+          +  const today = (t) =>
+          +    new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+          +  const used = d.leads.filter(
+          +    (a) => a.ig?.attempt && today(a.ig.attempt) === today(now),
+          +  ).length;
+          +  const blocked =
+          +    ig.stop ||
+          +    l.booking ||
+          +    l.meeting ||
+          +    ig.attempt ||
+          +    l.stage >= 2 ||
+          +    ig.manual;
+          +  const send =
+          +    !blocked &&
+          +    env.IG_SEND === "true" &&
+          +    used < 5 &&
+          +    age >= 0 &&
+          +    age < day - 60000 &&
+          +    ask.test(x.text) &&
+          +    !/\b(no|non|mai)\b/i.test(x.text);
+          +  if (send) {
+          +    ig.attempt = now;
+          +    ig.status = "Invio da verificare";
+          +    ig.ticket = x.key;
+          +  }
+          +  return { send, blocked: !!blocked };
+          +}
+          +async function handle(x, env) {
+          +  const state = await update(env, (d) => reserve(d, x, env));
+          +  if (!state || state.blocked) return;
+          +  const tag = await decide(env, x.text);
+          +  if (!state.send) {
+          +    await update(env, (d) => {
+          +      const l = d.leads.find((l) => l.ig?.user === x.user);
+          +      if (l) {
+          +        l.ig.tag = tag;
+          +        return true;
+          +      }
+          +    });
+          +    return;
+          +  }
+          +  const text =
+          +    "Ciao! Sono Claudia di Aura Revenue Partners. Grazie per averci scritto! Puoi iniziare dal Check-Up gratuito su https://aura-revenue-partners.pages.dev/ oppure prenotare qui una call di 30 minuti per parlare dei tuoi obiettivi https://cal.com/aura-consulting-meet/30min";
+          +  const ready = await update(env, (d) => {
+          +    const l = d.leads.find((v) => v.ig?.user === x.user);
+          +    if (
+          +      !l ||
+          +      l.ig.stop ||
+          +      l.ig.manual ||
+          +      l.meeting ||
+          +      l.booking ||
+          +      l.ig.ticket !== x.key
+          +    )
+          +      return;
+          +    l.ig.tag = tag;
+          +    return true;
+          +  });
+          +  if (!ready) return;
+          +  let status = "Esito incerto · verifica Instagram";
+          +  try {
+          +    const r = await fetch(
+          +      "https://graph.instagram.com/" +
+          +        env.GRAPH_VERSION +
+          +        "/" +
+          +        env.IG_ID +
+          +        "/messages",
+          +      {
+          +        method: "POST",
+          +        redirect: "error",
+          +        headers: {
+          +          Authorization: "Bearer " + env.IG_TOKEN,
+          +          "Content-Type": "application/json",
+          +        },
+          +        body: JSON.stringify({
+          +          recipient:
+          +            x.kind === "Commento" ? { comment_id: x.key } : { id: x.user },
+          +          message: { text },
+          +        }),
+          +        signal: AbortSignal.timeout(8000),
+          +      },
+          +    );
+          +    if (!r.ok) status = "Errore Meta " + r.status;
+          +    else if ((await r.json()).message_id) status = "Inviato";
+          +  } catch {}
+          +  await update(env, (d) => {
+          +    const l = d.leads.find((v) => v.ig?.user === x.user);
+          +    if (!l) return;
+          +    l.ig.status = status;
+          +    if (status === "Inviato") {
+          +      l.ig.history.unshift({ kind: "Aura", at: Date.now(), text });
+          +      l.stage = Math.max(l.stage, 2);
+          +    }
+          +    return true;
+          +  });
+          +}
+          +export default {
+          +  async fetch(req, env, ctx) {
+          +    const url = new URL(req.url),
+          +      q = url.searchParams;
+          +    if (url.pathname !== "/instagram")
+          +      return new Response(null, { status: 404 });
+          +    if (
+          +      req.method === "GET" &&
+          +      env.VERIFY_TOKEN &&
+          +      q.get("hub.mode") === "subscribe" &&
+          +      q.get("hub.verify_token") === env.VERIFY_TOKEN
+          +    )
+          +      return new Response(q.get("hub.challenge"));
+          +    if (req.method !== "POST") return new Response(null, { status: 403 });
+          +    const raw = await req.text();
+          +    if (
+          +      !(await signed(
+          +        raw,
+          +        env.APP_SECRET,
+          +        req.headers.get("x-hub-signature-256"),
+          +      ))
+          +    )
+          +      return new Response(null, { status: 403 });
+          +    if (
+          +      !digits(env.IG_ID) ||
+          +      !env.SUPABASE_SECRET ||
+          +      !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(env.SUPABASE_URL) ||
+          +      (env.IG_SEND === "true" &&
+          +        (!env.IG_TOKEN || !/^v\d+\.0$/.test(env.GRAPH_VERSION)))
+          +    )
+          +      return new Response(null, { status: 503 });
+          +    try {
+          +      const list = events(JSON.parse(raw), env.IG_ID);
+          +      list.sort(
+          +        (a, b) => Number(stop.test(b.text)) - Number(stop.test(a.text)),
+          +      );
+          +      for (const x of list) await handle(x, env);
+          +      return new Response("OK");
+          +    } catch {
+          +      return new Response(null, { status: 503 });
+          +    }
+          +  },
+          +};
+          diff --git a/main.jsx b/main.jsx
+          index c42e6b2..0784a81 100644
+          --- a/main.jsx
+          +++ b/main.jsx
+          @@ -1,3 +1,5 @@
+          +import Social from "./Social.jsx";
+          +import Finder from "./Finder.jsx";
+           import Aura from "./Aura.jsx";
+           import {writtenBatch} from "./daily.js";
+           import Daily from "./Daily.jsx";
+          @@ -5,6 +7,7 @@ import React, { useState as state, useEffect } from "react";
+           import { createRoot } from "react-dom/client";
+           import { createClient } from "@supabase/supabase-js";
+           import {
+          +  MessageCircle, Camera,
+             LayoutDashboard,
+             Users,
+             Columns3,
+          @@ -78,6 +81,8 @@ const pages = [
+             "Consensi",
+             "Automazioni",
+             "Aura Check-Up™",
+          +  "Cerca attività",
+          +  "WhatsApp", "Instagram",
+           ];
+           const icons = [
+             LayoutDashboard,
+          @@ -91,6 +96,7 @@ const icons = [
+             ShieldCheck,
+             Activity,
+             Target,
+          +  Search, MessageCircle, Camera,
+           ];
+           const date = (t) =>
+             new Date(t).toLocaleDateString("it-IT", {
+          @@ -430,7 +436,7 @@ function App({ initial }) {
+                       <X />
+                     </button>
+                   </div>
+          -        {pages.map((a, i) => {
+          +        {[0,1,2,3,4,11,12,13,5,6,7,8,9,10].map(i => { const a=pages[i];
+                     const Icon = icons[i];
+                     return (
+                       <React.Fragment key={a}>
+          @@ -718,7 +724,9 @@ function App({ initial }) {
+                         ))}
+                       </div>
+                     )}
+          -          {page > 2 && <Modules {...{ page, data, E, Q, q, save }} />}
+          +          {page===11 && <Finder {...{data,save,db,busy}}/>}
+          +          {page>=12 && <Social {...{data,save,db,busy,page}}/>}
+          +          {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}
+                   </article>
+                 </main>
+                 {batch && (
+          diff --git a/maps.js b/maps.js
+          index 2a9fe13..5f8549d 100644
+          --- a/maps.js
+          +++ b/maps.js
+          @@ -1,81 +1,231 @@
+           import { lead, unique } from "./core.js";
+           import { address, rome } from "./daily.js";
+           
+          -const cities = "Milano|Palermo|Roma|Bari|Torino|Bologna|Napoli|Firenze|Cagliari|Genova|Venezia|Ancona|Perugia|Trento|Trieste|Potenza|Campobasso|L’Aquila|Aosta|Catanzaro|Ragusa|Verona|Catania|Brescia|Pescara|Padova|Salerno|Lecce|Modena|Parma|Bergamo|Messina|Reggio Calabria|Bolzano|Siracusa|Pisa|Sassari|Udine|Rimini|Taranto".split("|");
+          -const sectors = "studio dentistico|medicina estetica|installatore fotovoltaico|infissi e serramenti|ristrutturazioni edili|agenzia immobiliare|centro estetico|concessionaria auto|palestra|studio di commercialisti".split("|");
+          -export function target(n) {
+          -  return {city:cities[n % cities.length],
+          -    sector:sectors[(n + Math.floor(n / cities.length)) % sectors.length]};
+          +const cities =
+          +  "Milano|Palermo|Roma|Bari|Torino|Bologna|Napoli|Firenze|Cagliari|Genova|Venezia|Ancona|Perugia|Trento|Trieste|Potenza|Campobasso|L’Aquila|Aosta|Catanzaro|Ragusa|Verona|Catania|Brescia|Pescara|Padova|Salerno|Lecce|Modena|Parma|Bergamo|Messina|Reggio Calabria|Bolzano|Siracusa|Pisa|Sassari|Udine|Rimini|Taranto".split(
+          +    "|",
+          +  );
+          +export const defaultsMaps =
+          +  "studio dentistico|medicina estetica|installatore fotovoltaico|infissi e serramenti|ristrutturazioni edili|agenzia immobiliare|centro estetico|concessionaria auto|palestra|studio di commercialisti".split(
+          +    "|",
+          +  );
+          +export function preferences(d) {
+          +  return d.mapPrefs ?? { active: defaultsMaps, off: ["ristorazione"] };
+           }
+          -export function collect(rows, d, query) {
+          +const norm = (v) =>
+          +  String(v || "")
+          +    .normalize("NFD")
+          +    .replace(/[\u0300-\u036f]/g, "")
+          +    .toLowerCase()
+          +    .trim();
+          +function excluded(d, r) {
+          +  const labels = norm(
+          +    [r.title, r.categoryName, ...(r.categories || [])].join(" "),
+          +  );
+          +  return preferences(d).off.some((term) =>
+          +    term === "ristorazione"
+          +      ? /ristorant|restaurant|trattori|pizzeri|osteria|ristoraz|fast food|gastronomia/.test(
+          +          labels,
+          +        )
+          +      : labels.includes(norm(term)),
+          +  );
+          +}
+          +export function target(n, sectors = defaultsMaps) {
+          +  if (!sectors.length) return null;
+          +  return {
+          +    city: cities[n % cities.length],
+          +    sector: sectors[(n + Math.floor(n / cities.length)) % sectors.length],
+          +  };
+          +}
+          +export function collect(rows, d, query, manual = false) {
+             const results = [];
+          -  for (const r of rows.slice(0,15)) {
+          -    const name = String(r.title || "").trim().slice(0,150);
+          -    if (!name || r.countryCode?.toUpperCase() !== "IT" || r.permanentlyClosed || r.temporarilyClosed ||
+          -        /ristorant|restaurant|trattori|pizzeri|osteria|ristoraz|fast food|gastronomia/i.test([name,r.categoryName,...(r.categories || [])].join(" "))) continue;
+          -    const email = (Array.isArray(r.emails) ? r.emails : []).map(address)
+          -      .find(e=>e && !/^(noreply|no-reply|privacy|dpo|pec)@|@(?:[^@]+\.)?pec\./i.test(e));
+          -    if (!email || d.leads.some(l=>address(l.email)===email || l.history?.some(h=>address(h.email)===email))) continue;
+          +  for (const r of rows.slice(0, manual ? 50 : 15)) {
+          +    const name = String(r.title || "")
+          +      .trim()
+          +      .slice(0, 150);
+          +    if (
+          +      !name ||
+          +      r.countryCode?.toUpperCase() !== "IT" ||
+          +      r.permanentlyClosed ||
+          +      r.temporarilyClosed ||
+          +      excluded(d, r)
+          +    )
+          +      continue;
+          +    const email = (Array.isArray(r.emails) ? r.emails : [])
+          +      .map(address)
+          +      .find(
+          +        (e) =>
+          +          e &&
+          +          !/^(noreply|no-reply|privacy|dpo|pec)@|@(?:[^@]+\.)?pec\./i.test(e),
+          +      );
+          +    if (
+          +      !manual &&
+          +      (!email ||
+          +        d.leads.some(
+          +          (l) =>
+          +            address(l.email) === email ||
+          +            l.history?.some((h) => address(h.email) === email),
+          +        ))
+          +    )
+          +      continue;
+               let site = "";
+               try {
+                 const u = new URL(r.website);
+          -      if (/^https?:$/.test(u.protocol) && !u.username && !u.password) site = u.origin;
+          -    } catch { /* Il sito è facoltativo. */ }
+          -    results.push({name,email,site,sector:query.sector,source:"Google Maps · Apify",
+          -      notes:String(r.city || query.city).slice(0,100)+" · Email pubblica, consenso non acquisito"});
+          +      if (/^https?:$/.test(u.protocol) && !u.username && !u.password)
+          +        site = u.origin;
+          +    } catch {
+          +      /* Il sito è facoltativo. */
+          +    }
+          +    const city = String(r.city || query.city).slice(0, 100);
+          +    results.push({
+          +      name,
+          +      email: email || "",
+          +      site,
+          +      city,
+          +      phone: String(r.phoneUnformatted || r.phone || "").slice(0, 40),
+          +      street: String(r.address || "").slice(0, 250),
+          +      place: String(r.placeId || "").slice(0, 150),
+          +      sector: query.sector,
+          +      source: "Google Maps · Apify",
+          +      notes:
+          +        String(r.city || query.city).slice(0, 100) +
+          +        " · Email pubblica, consenso non acquisito",
+          +    });
+          +  }
+          +  if (manual) {
+          +    const keys = (l) =>
+          +      [
+          +        l.place && "p" + l.place,
+          +        l.email && "e" + norm(l.email),
+          +        l.phone &&
+          +          "t" +
+          +            l.phone.replace(/\D/g, "").replace(/^(0039|39)(?=\d{9,11}$)/, ""),
+          +        "n" + norm(l.name) + "|" + norm(l.city),
+          +      ].filter(Boolean);
+          +    const known = new Set(
+          +      d.leads.flatMap((l) => [
+          +        ...keys(l),
+          +        ...(l.history || [])
+          +          .filter((h) => h.email)
+          +          .map((h) => "e" + norm(h.email)),
+          +      ]),
+          +    );
+          +    const seen = new Set(),
+          +      list = [],
+          +      fresh = [];
+          +    for (const l of results) {
+          +      const ids = keys(l);
+          +      if (ids.some((k) => seen.has(k))) continue;
+          +      ids.forEach((k) => seen.add(k));
+          +      const existing = ids.some((k) => known.has(k));
+          +      if (!existing) fresh.push(lead(l));
+          +      list.push({ ...l, existing });
+          +    }
+          +    d.leads.unshift(...fresh);
+          +    d.lastSearch = { query, list, added: fresh.length };
+          +    return fresh.length;
+             }
+          -  const added = unique(results,d.leads).map(lead);
+          +  const added = unique(results, d.leads).map(lead);
+             d.leads.unshift(...added);
+             return added.length;
+           }
+          -export async function maps(d, token, api, save) {
+          +export async function maps(d, token, api, save, manual = false) {
+             const date = rome(d.run);
+          -  const state = d.maps ??= {index:0};
+          -  const finish = msg => state.message = msg;
+          +  const state = manual ? d.search : (d.maps ??= { index: 0 });
+          +  const sectors = preferences(d).active;
+          +  if (manual) {
+          +    if (!state?.queued && !state?.pending) return;
+          +    state.queued = false;
+          +  }
+          +  if (
+          +    !sectors.length ||
+          +    ((manual || state.pending) && !sectors.includes(state.query.sector))
+          +  ) {
+          +    delete state.pending;
+          +    return (state.message = "Raccolta sospesa · settore disattivato");
+          +  }
+          +  const finish = (msg) => (state.message = msg);
+             if (!token) return finish("Configurazione mancante · APIFY_TOKEN");
+          -  const call = (path, body) => api("https://api.apify.com/v2/"+path,{
+          -    headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+          -    ...(body ? {method:"POST",body:JSON.stringify(body)} : {})
+          -  });
+          -  const id = v => {
+          +  const call = (path, body) =>
+          +    api("https://api.apify.com/v2/" + path, {
+          +      headers: {
+          +        Authorization: "Bearer " + token,
+          +        "Content-Type": "application/json",
+          +      },
+          +      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+          +    });
+          +  const id = (v) => {
+               if (!/^[a-zA-Z0-9]{5,40}$/.test(v || "")) throw Error("id");
+               return v;
+             };
+             let run;
+             if (!state.pending) {
+          -    if (state.date === date) return;
+          -    const {data:user} = await call("users/me");
+          +    if (!manual && state.date === date) return;
+          +    const { data: user } = await call("users/me");
+               const plan = user?.plan;
+          -    if (user?.isPaying !== false || !/^free$/i.test(plan?.id) || plan.monthlyBasePriceUsd !== 0)
+          +    if (
+          +      user?.isPaying !== false ||
+          +      !/^free$/i.test(plan?.id) ||
+          +      plan.monthlyBasePriceUsd !== 0
+          +    )
+                 return finish("Ricerca sospesa · piano gratuito non verificato");
+          -    const {data:quota} = await call("users/me/limits");
+          +    const { data: quota } = await call("users/me/limits");
+               const used = quota?.current?.monthlyUsageUsd;
+               const cap = quota?.limits?.maxMonthlyUsageUsd;
+               const credit = plan.monthlyUsageCreditsUsd;
+          -    if (![used,cap,credit].every(Number.isFinite) || used < 0 || Math.min(cap,credit)-used < 0.5)
+          -      return finish("Ricerca sospesa · credito gratuito insufficiente o non verificabile");
+          -    const query = target(state.index);
+          -    Object.assign(state,{date,query,message:"Avvio richiesto · esito da verificare su Apify"});
+          +    if (
+          +      ![used, cap, credit].every(Number.isFinite) ||
+          +      used < 0 ||
+          +      Math.min(cap, credit) - used < 0.5
+          +    )
+          +      return finish(
+          +        "Ricerca sospesa · credito gratuito insufficiente o non verificabile",
+          +      );
+          +    const query = manual ? state.query : target(state.index, sectors);
+          +    Object.assign(state, {
+          +      date,
+          +      query,
+          +      message: "Avvio richiesto · esito da verificare su Apify",
+          +    });
+               await save(); // Prenota il giorno prima del POST, anche se la risposta si perde.
+          -    run = (await call("actors/compass~crawler-google-places/runs?maxTotalChargeUsd=0.50&timeout=300&waitForFinish=15",{
+          -      searchStringsArray:[query.sector],locationQuery:query.city+", Italia",
+          -      language:"it",maxCrawledPlacesPerSearch:15,scrapeContacts:true,
+          -      maxImages:0,maxReviews:0,maximumLeadsEnrichmentRecords:0
+          -    })).data;
+          +    run = (
+          +      await call(
+          +        "actors/compass~crawler-google-places/runs?maxTotalChargeUsd=0.50&timeout=300&waitForFinish=15",
+          +        {
+          +          searchStringsArray: [query.sector],
+          +          locationQuery: query.city + ", Italia",
+          +          language: "it",
+          +          maxCrawledPlacesPerSearch: manual ? 50 : 15,
+          +          scrapeContacts: true,
+          +          maxImages: 0,
+          +          maxReviews: 0,
+          +          maximumLeadsEnrichmentRecords: 0,
+          +        },
+          +      )
+          +    ).data;
+               state.pending = id(run.id);
+               await save();
+             } else {
+          -    run = (await call("actor-runs/"+id(state.pending))).data;
+          +    run = (await call("actor-runs/" + id(state.pending))).data;
+             }
+          -  if (["READY","RUNNING","TIMING-OUT","ABORTING"].includes(run.status))
+          +  if (["READY", "RUNNING", "TIMING-OUT", "ABORTING"].includes(run.status))
+               return finish("Ricerca in corso · recupero alla prossima esecuzione");
+             if (run.status !== "SUCCEEDED") {
+               delete state.pending;
+               return finish("Ricerca non completata · verifica Apify");
+             }
+          -  const rows = await call("datasets/"+id(run.defaultDatasetId)+"/items?limit=15&clean=true&fields=title,emails,website,city,countryCode,categoryName,categories,permanentlyClosed,temporarilyClosed");
+          -  const added = collect(rows,d,state.query);
+          +  const rows = await call(
+          +    "datasets/" +
+          +      id(run.defaultDatasetId) +
+          +      "/items?limit=" +
+          +      (manual ? 50 : 15) +
+          +      "&clean=true&fields=phone,phoneUnformatted,address,placeId,title,emails,website,city,countryCode,categoryName,categories,permanentlyClosed,temporarilyClosed",
+          +  );
+          +  const added = collect(rows, d, state.query, manual);
+             delete state.pending;
+          +  if (manual) return finish(added + " nuove attività importate");
+             state.index++;
+          -  return finish(rows.length+" schede esaminate · "+added+" nuove attività con email");
+          +  return finish(
+          +    rows.length + " schede esaminate · " + added + " nuove attività con email",
+          +  );
+           }
+          diff --git a/social.js b/social.js
+          new file mode 100644
+          index 0000000..0203baf
+          --- /dev/null
+          +++ b/social.js
+          @@ -0,0 +1,52 @@
+          +export function phone(value) {
+          +  const s = String(value || "")
+          +    .replace(/[().\s-]/g, "")
+          +    .replace(/^00/, "+");
+          +  if (/^\+[1-9]\d{7,14}$/.test(s)) return s.slice(1);
+          +  if (/^39[03]\d{8,9}$/.test(s)) return s;
+          +  return /^[03]\d{8,9}$/.test(s) ? "39" + s : "";
+          +}
+          +export function ready(l, all) {
+          +  const n = phone(l.phone);
+          +  return (
+          +    !!n &&
+          +    !l.hold &&
+          +    !l.aura &&
+          +    !l.ig &&
+          +    !l.booking &&
+          +    !l.meeting &&
+          +    !l.sent &&
+          +    !l.pending &&
+          +    !l.active &&
+          +    !l.reply &&
+          +    l.stage < 2 &&
+          +    !all.some(
+          +      (v) =>
+          +        phone(v.phone) === n &&
+          +        (v.wa?.status ||
+          +          v.sent ||
+          +          v.active ||
+          +          v.pending ||
+          +          v.reply ||
+          +          v.meeting ||
+          +          v.booking ||
+          +          v.hold ||
+          +          v.stage >= 2 ||
+          +          ["Opposizione", "Disiscrizione"].includes(v.permission)),
+          +    )
+          +  );
+          +}
+          +export function draft(l) {
+          +  const focus = /dent|odont/i.test(l.sector)
+          +    ? "quante richieste diventano prime visite"
+          +    : /estet|fitness|palestr/i.test(l.sector)
+          +      ? "quante richieste diventano appuntamenti"
+          +      : "quanti contatti si trasformano in clienti";
+          +  return (
+          +    "Buongiorno, sono Claudia di Aura Revenue Partners. Per " +
+          +    l.name +
+          +    " partirei da un dato concreto, " +
+          +    focus +
+          +    ". Posso inviarvi un breve check-up gratuito con tre idee per migliorare questo passaggio tenendo sotto controllo costi e margini?"
+          +  );
+          +}
+          diff --git a/social.test.js b/social.test.js
+          new file mode 100644
+          index 0000000..6898c7a
+          --- /dev/null
+          +++ b/social.test.js
+          @@ -0,0 +1,90 @@
+          +import test from "node:test";
+          +import assert from "node:assert/strict";
+          +import { createHmac } from "node:crypto";
+          +import worker, { events, reserve, signed } from "./instagram.js";
+          +import { phone, ready } from "./social.js";
+          +test("WhatsApp, prefissi, contatti duplicati e stop", () => {
+          +  const l = { phone: "333 1234567", stage: 0 };
+          +  assert.equal(phone(l.phone), "393331234567");
+          +  assert.equal(phone("0039 02 12345678"), "390212345678");
+          +  assert.equal(phone("abc"), "");
+          +  assert.ok(ready(l, [l]));
+          +  assert.ok(
+          +    !ready(l, [l, { phone: "+39 3331234567", wa: { status: "STOP" } }]),
+          +  );
+          +});
+          +const item = {
+          +  user: "21",
+          +  key: "42",
+          +  text: "INFO",
+          +  kind: "Commento",
+          +  at: Date.now(),
+          +};
+          +const env = { IG_SEND: "true" };
+          +test("5 tentativi, replay, STOP, scadenza, prenotazione", () => {
+          +  const d = { leads: [] };
+          +  for (let i = 1; i <= 6; i++)
+          +    assert.equal(reserve(d, { ...item, user: String(i) }, env).send, i <= 5);
+          +  assert.equal(reserve(d, { ...item, user: "1" }, env), undefined);
+          +  const x = { leads: [] };
+          +  assert.equal(reserve(x, { ...item, text: "STOP" }, env).send, false);
+          +  assert.equal(reserve(x, { ...item, key: "2" }, env).send, false);
+          +  assert.equal(reserve({ leads: [] }, { ...item, at: 1 }, env).send, false);
+          +  const y = { leads: [] };
+          +  reserve(y, item, {});
+          +  y.leads[0].booking = { status: "booked" };
+          +  assert.equal(reserve(y, { ...item, key: "3" }, env).send, false);
+          +});
+          +test("Meta, webhook firmato e risposta privata singola con API simulate", async (t) => {
+          +  const body = {
+          +    object: "instagram",
+          +    entry: [
+          +      {
+          +        id: "123",
+          +        time: Date.now(),
+          +        changes: [
+          +          {
+          +            field: "comments",
+          +            value: { id: "444", text: "CHECKUP", from: { id: "77" } },
+          +          },
+          +        ],
+          +      },
+          +    ],
+          +  };
+          +  assert.equal(events(body, "888").length, 0);
+          +  const raw = JSON.stringify(body),
+          +    sig = "sha256=" + createHmac("sha256", "test").update(raw).digest("hex");
+          +  assert.ok(!(await signed(raw + " ", "test", sig)));
+          +  let row = { rev: 0, data: { leads: [] } },
+          +    sent = 0;
+          +  t.mock.method(globalThis, "fetch", async (url, o) => {
+          +    if (url.startsWith("https://graph.instagram.com/")) {
+          +      assert.deepEqual(JSON.parse(o.body).recipient, { comment_id: "444" });
+          +      sent++;
+          +      return Response.json({ message_id: "ok" });
+          +    }
+          +    if (o.method === "PATCH") row = JSON.parse(o.body);
+          +    return Response.json([row]);
+          +  });
+          +  for (let i = 0; i < 2; i++) {
+          +    const r = await worker.fetch(
+          +      new Request("https://example.org/instagram", {
+          +        method: "POST",
+          +        body: raw,
+          +        headers: { "x-hub-signature-256": sig },
+          +      }),
+          +      {
+          +        ...env,
+          +        IG_ID: "123",
+          +        SUPABASE_URL: "https://abc.supabase.co",
+          +        SUPABASE_SECRET: "test",
+          +        IG_TOKEN: "mock",
+          +        APP_SECRET: "test",
+          +        GRAPH_VERSION: "v22.0",
+          +      },
+          +    );
+          +    assert.equal(r.status, 200);
+          +  }
+          +  assert.equal(sent, 1);
+          +  assert.equal(row.data.leads[0].ig.status, "Inviato");
+          +});
+          diff --git a/worker.js b/worker.js
+          index 2b278f2..691a7cf 100644
+          --- a/worker.js
+          +++ b/worker.js
+          @@ -75,6 +75,16 @@ async function run() {
+               row.rev++;
+             }
+             d.run = Date.now();
+          +  if(d.search?.queued||d.search?.pending){
+          +    try{
+          +      await maps(d,env.APIFY_TOKEN,api,save,true)
+          +    }catch(e){
+          +      d.search.message=d.search.pending?"Recupero alla prossima esecuzione":"Verifica la ricerca in Apify prima di riprovare"
+          +      problem("ricerca Maps",e)
+          +    }
+          +    log("Ricerca Maps · "+d.search.message)
+          +    await save()
+          +  }
+             if (d.inbox?.length) {
+               const imported = ingest(d.inbox, d.leads);
+               d.leads = imported.leads;
+          CAM8_PATCH
+          patch="$RUNNER_TEMP/cam8.patch"
+          if git apply --reverse --check "$patch" 2>/dev/null; then
+            echo "CAM 8 già installato"
+          else
+            git apply --check --index "$patch"
+            git apply --index "$patch"
+            git diff --cached --stat
+          fi
+      - name: Salva aggiornamento su main
+        shell: bash
+        run: |
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'CAM 8 - settori, ricerca Maps e CSV'
+            git push origin HEAD:main
+          fi
+      - name: Avvia test e pubblicazione
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
