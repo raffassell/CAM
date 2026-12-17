@@ -1,3 +1,4 @@
+import Library from "./Library.jsx";
 import Social from "./Social.jsx";
 import Finder from "./Finder.jsx";
 import Aura from "./Aura.jsx";
@@ -7,7 +8,7 @@ import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
-  MessageCircle, Camera,
+  MessageCircle, Camera, BookOpen, Bookmark, ChartColumn,
   LayoutDashboard,
   Users,
   Columns3,
@@ -82,7 +83,7 @@ const pages = [
   "Automazioni",
   "Aura Check-Up™",
   "Cerca attività",
-  "WhatsApp", "Instagram",
+  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto",
 ];
 const icons = [
   LayoutDashboard,
@@ -96,7 +97,7 @@ const icons = [
   ShieldCheck,
   Activity,
   Target,
-  Search, MessageCircle, Camera,
+  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -436,17 +437,17 @@ function App({ initial }) {
             <X />
           </button>
         </div>
-        {[0,1,2,3,4,11,12,13,5,6,7,8,9,10].map(i => { const a=pages[i];
+        {[0,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,10].map(i => { const a=pages[i];
           const Icon = icons[i];
           return (
             <React.Fragment key={a}>
-              {[0, 4, 8].includes(i) && (
+              {[0, 4, 8, 14].includes(i) && (
                 <small>
                   {i === 0
                     ? "Area di lavoro"
                     : i === 4
                       ? "Acquisizione"
-                      : "Sistema"}
+                      : i===14?"Marketing · CAM 9":"Sistema"}
                 </small>
               )}
               <button className={page === i ? "on" : ""} onClick={() => go(i)}>
@@ -725,7 +726,8 @@ function App({ initial }) {
             </div>
           )}
           {page===11 && <Finder {...{data,save,db,busy}}/>}
-          {page>=12 && <Social {...{data,save,db,busy,page}}/>}
+          {page>=14 && <Library key={page} {...{data,save,db,busy,page,go}}/>}
+          {page>=12 && page<14 && <Social {...{data,save,db,busy,page}}/>}
           {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}
         </article>
       </main>

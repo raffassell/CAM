@@ -1,0 +1,45 @@
+.lib9,
+.lib9 .card,
+.lib9 label,
+.lf,
+.lg9 {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.lib9 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lib9 nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.lib9 label {
+  gap: 6px;
+  color: #b9c9de;
+}
+.lib9 :is(input, textarea, select, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.lib9 svg {
+  width: 17px;
+}
+.lib9 .accent,
+.lib9 section > svg {
+  color: var(--green);
+}
+.lf {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.lg9 {
+  grid-template-columns: repeat(auto-fit, minmax(min(335px, 100%), 1fr));
+  align-items: start;
+}
+.lib9 [role="alert"] {
+  color: #ffb48c;
+}
