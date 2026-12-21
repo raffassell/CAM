@@ -54,3 +54,34 @@ test("due siti, solo dominio pubblico e punteggio", async () => {
   assert.equal(leads[2].scan, undefined);
   assert.ok(score(leads[0]) > score(leads[2]));
 });
+import { profiles } from "./check91.js";
+test("profili social dal sito, link da escludere", () => {
+  const html = `<a href="https://www.facebook.com/sharer/sharer.php?u=x">share</a>
+    <a href="https://www.facebook.com/clinicasorriso/?ref=hl">fb</a>
+    <a href="https://www.linkedin.com/shareArticle?url=x">share</a>
+    <a href="https://it.linkedin.com/company/clinica-sorriso">li</a>
+    <a href="https://www.instagram.com/p/ABC123/">post</a>
+    <a href="https://www.instagram.com/clinicasorriso/">ig</a>`;
+  assert.deepEqual(profiles(html), {
+    facebook: "https://www.facebook.com/clinicasorriso",
+    linkedin: "https://www.linkedin.com/company/clinica-sorriso",
+    instagram: "https://www.instagram.com/clinicasorriso",
+  });
+  assert.deepEqual(
+    profiles('<a href="https://www.facebook.com/profile.php?id=123456789">fb</a>'),
+    { facebook: "https://www.facebook.com/profile.php?id=123456789" },
+  );
+});
+test("scan compila profili solo se vuoti", async () => {
+  const leads = [
+    { site: "https://example.org", scanRequest: true, facebook: "https://www.facebook.com/gia" },
+  ];
+  await scan(
+    { leads },
+    async () =>
+      '<a href="https://www.facebook.com/nuova">fb</a><a href="https://www.linkedin.com/company/nuova">li</a>',
+    async () => Response.json({}),
+  );
+  assert.equal(leads[0].facebook, "https://www.facebook.com/gia");
+  assert.equal(leads[0].linkedin, "https://www.linkedin.com/company/nuova");
+});

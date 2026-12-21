@@ -88,3 +88,49 @@ test("Meta, webhook firmato e risposta privata singola con API simulate", async 
   assert.equal(sent, 1);
   assert.equal(row.data.leads[0].ig.status, "Inviato");
 });
+import {
+  draftFor,
+  socialState,
+  setSocial,
+  socialDue,
+  socialQueue,
+  socialFollowUps,
+} from "./social.js";
+test("messaggi LinkedIn/Facebook personalizzati", () => {
+  const l = {
+    name: "Clinica Sorriso con un nome davvero molto lungo da accorciare bene",
+    sector: "Odontoiatria",
+    city: "Milano",
+    scan: { flags: { Prenotazione: false, CTA: true } },
+  };
+  const note = draftFor(l, "linkedin", "note");
+  assert.ok(note.length <= 300);
+  assert.match(note, /prime visite/);
+  assert.match(draftFor(l, "linkedin"), /non si prenota online/);
+  assert.match(draftFor(l, "facebook"), /Buongiorno Clinica Sorriso/);
+  assert.match(draftFor({ name: "X" }, "facebook"), /Aura Revenue Partners/);
+});
+test("stati social, follow-up e coda", () => {
+  const now = Date.parse("2026-12-21T12:00:00Z"),
+    dayMs = 86400000;
+  let l = {
+    name: "Alfa",
+    linkedin: "https://www.linkedin.com/company/alfa",
+    facebook: "https://www.facebook.com/alfa",
+  };
+  assert.equal(socialState(l, "linkedin").status, "Da contattare");
+  assert.ok(socialQueue(l, "linkedin"));
+  l = { ...l, ...setSocial(l, "linkedin", "Richiesta inviata", now - 5 * dayMs) };
+  assert.ok(!socialQueue(l, "linkedin"));
+  assert.ok(socialDue(l, "linkedin", now));
+  assert.deepEqual(socialFollowUps(l, now), ["linkedin"]);
+  assert.ok(!socialDue(l, "linkedin", now - 2 * dayMs));
+  const stoppedLead = { ...l, ...setSocial(l, "facebook", "STOP", now) };
+  assert.equal(stoppedLead.hold, true);
+  assert.equal(stoppedLead.active, false);
+  assert.ok(!socialQueue(stoppedLead, "facebook"));
+  assert.equal(socialState(stoppedLead, "facebook").history.length, 1);
+  const no = setSocial(l, "facebook", "Non interessato", now);
+  assert.equal(no.hold, true);
+  assert.equal(no.active, undefined);
+});

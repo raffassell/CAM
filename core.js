@@ -77,6 +77,37 @@ export function lead(data) {
     ...data,
   };
 }
+export function consentRisk(l) {
+  return !!(
+    l.history?.length ||
+    ["Opposizione", "Disiscrizione"].includes(l.permission) ||
+    l.wa?.status === "STOP" ||
+    l.ig?.stop ||
+    Object.values(l.social91 || {}).some((s) => s?.status === "STOP")
+  );
+}
+export function removeLeads(leads, ids) {
+  const drop = new Set(ids),
+    removed = [];
+  const kept = leads.filter((l, index) => {
+    if (!drop.has(l.id)) return true;
+    removed.push({ lead: l, index });
+    return false;
+  });
+  return { kept, removed };
+}
+export function restoreLeads(leads, removed) {
+  const out = [...leads],
+    present = new Set(out.map((l) => l.id));
+  for (const { lead: l, index } of [...removed].sort(
+    (a, b) => a.index - b.index,
+  )) {
+    if (present.has(l.id)) continue;
+    out.splice(Math.min(index, out.length), 0, l);
+    present.add(l.id);
+  }
+  return out;
+}
 export function allowed(l, all) {
   return (
     valid(l.email) &&

@@ -2,14 +2,22 @@ import React, { useState as state, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { score, points, day, stages } from "./core.js";
 import { rome } from "./daily.js";
-import { ready, draft, phone } from "./social.js";
+import {
+  ready,
+  phone,
+  draftFor,
+  sentStatus,
+  socialState,
+  setSocial,
+  socialStopped,
+  socialDue,
+  socialFollowUps,
+  socialQueue,
+} from "./social.js";
 import { calendar } from "./aura.js";
 import { stats, link, ideas } from "./revenue.js";
 import "./rev.css";
-const stopped = (l) =>
-  ["Opposizione", "Disiscrizione"].includes(l.permission) ||
-  l.wa?.status === "STOP" ||
-  l.ig?.stop;
+const stopped = (l) => socialStopped(l);
 const due = (l) =>
   l.wa?.status === "Inviato" &&
   l.waDone91 !== l.wa.at &&
@@ -57,13 +65,22 @@ export function Brief({ data, go }) {
           [12, nums.size + " bozze WhatsApp"],
           [17, all.filter(due).length + " promemoria WhatsApp"],
           [
+            "socialdue",
+            all.filter((l) => socialFollowUps(l).length).length +
+              " follow-up social",
+          ],
+          [
             17,
             all.filter(
               (l) => score(l) >= 60 && l.stage < 2 && !l.hold && !stopped(l),
             ).length + " priorità alte",
           ],
         ].map(([i, v]) => (
-          <button key={v} className="btn" onClick={() => go(i)}>
+          <button
+            key={v}
+            className="btn"
+            onClick={() => (i === "socialdue" ? go(17, "socialdue") : go(i))}
+          >
             {v}
           </button>
         ))}
@@ -131,10 +148,32 @@ function Audit({ l }) {
 }
 function Detail({ l, update, busy }) {
   const [net, S] = state("linkedin"),
-    [error, X] = state("");
+    [kind, K] = state("note"),
+    [error, X] = state(""),
+    [text, TX] = state(() => draftFor(l, "linkedin", "note"));
   const url = link(net, l[net]),
-    history = l.touch91 || [];
-  const msg = draft(l);
+    history = l.touch91 || [],
+    social = socialState(l, net),
+    dueSocial = socialDue(l, net);
+  const pick = (n, k = kind) => {
+    S(n);
+    K(k);
+    X("");
+    TX(draftFor(l, n, n === "linkedin" ? k : "message"));
+  };
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      X("Copiato");
+      return true;
+    } catch {
+      const el = document.getElementById("social-msg-" + l.id);
+      el?.focus();
+      el?.select();
+      X("Seleziona e copia il testo qui sopra");
+      return false;
+    }
+  };
   return (
     <div className="card rev" key={l.id}>
       <h2>
@@ -273,12 +312,11 @@ function Detail({ l, update, busy }) {
           <button
             key={n}
             className={net === n ? "primary" : "btn"}
-            onClick={() => {
-              X("");
-              S(n);
-            }}
+            onClick={() => pick(n)}
           >
-            {n === "linkedin" ? "LinkedIn" : "Facebook"}
+            {n === "linkedin" ? "LinkedIn" : "Facebook"} ·{" "}
+            {socialState(l, n).status}
+            {socialDue(l, n) ? " · follow-up" : ""}
           </button>
         ))}
         <a
@@ -299,6 +337,46 @@ function Detail({ l, update, busy }) {
           </a>
         )}
       </div>
+      <p>
+        Stato {net === "linkedin" ? "LinkedIn" : "Facebook"}:{" "}
+        <strong>{social.status}</strong>
+        {social.at ? " · " + rome(social.at) : ""}
+        {dueSocial && (
+          <>
+            {" "}
+            · <strong style={{ color: "#ffba70" }}>Follow-up da fare</strong>{" "}
+            (inviato da almeno 4 giorni senza risposta)
+          </>
+        )}
+      </p>
+      <div className="bar">
+        {[
+          sentStatus(net),
+          "Risposto",
+          "Non interessato",
+          "STOP",
+          "Da contattare",
+        ].map((status) => (
+          <button
+            key={status}
+            className={social.status === status ? "primary" : "btn"}
+            disabled={busy || social.status === status}
+            onClick={() => update(setSocial(l, net, status))}
+          >
+            {status === sentStatus(net)
+              ? "Segna " + status.toLowerCase()
+              : status}
+          </button>
+        ))}
+      </div>
+      {social.history.length > 0 && (
+        <p>
+          {social.history
+            .slice(0, 5)
+            .map((h) => rome(h.at) + " " + h.status)
+            .join(" · ")}
+        </p>
+      )}
       <form
         key={net}
         className="bar"
@@ -323,20 +401,48 @@ function Detail({ l, update, busy }) {
       </form>
       {!stopped(l) && (
         <>
-          <p>{msg}</p>
-          <button
-            className="btn"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(msg);
-                X("Copiato");
-              } catch {
-                X("Seleziona e copia il testo sopra");
-              }
-            }}
-          >
-            Copia messaggio
-          </button>
+          {net === "linkedin" && (
+            <div className="bar">
+              {[
+                ["note", "Nota di connessione"],
+                ["message", "Messaggio"],
+              ].map(([k, label]) => (
+                <button
+                  key={k}
+                  className={kind === k ? "primary" : "btn"}
+                  onClick={() => pick(net, k)}
+                >
+                  {label}
+                  {k === "note" && kind === "note" ? " (" + text.length + "/300)" : ""}
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            id={"social-msg-" + l.id}
+            aria-label="Messaggio social"
+            rows={net === "linkedin" && kind === "note" ? 3 : 7}
+            maxLength={net === "linkedin" && kind === "note" ? 300 : 2000}
+            value={text}
+            onChange={(e) => TX(e.target.value)}
+            style={{ width: "100%" }}
+          />
+          <div className="bar">
+            <button className="btn" onClick={copyText}>
+              Copia messaggio
+            </button>
+            <button
+              className="primary"
+              disabled={!url}
+              onClick={async () => {
+                await copyText();
+                window.open(url, "_blank", "noopener");
+              }}
+            >
+              Copia e apri profilo ↗
+            </button>
+            {!url && <span>Salva prima il profilo per aprirlo da qui.</span>}
+          </div>
         </>
       )}
       {error && <p>{error}</p>}
@@ -371,13 +477,13 @@ function Detail({ l, update, busy }) {
     </div>
   );
 }
-export default function Revenue({ data, save, busy, go }) {
+export default function Revenue({ data, save, busy, go, initialMode = "" }) {
   const [q, Q] = state(""),
     [filters, F] = state({}),
     [id, I] = state(""),
     [from, A] = state(rome(Date.now() - 29 * day)),
     [to, B] = state(rome(Date.now())),
-    [mode, M] = state("");
+    [mode, M] = state(initialMode);
   const all = data.leads,
     rows = all.filter((l) =>
       Object.entries(filters).every(([k, v]) => !v || l[k] === v),
@@ -397,7 +503,11 @@ export default function Revenue({ data, save, busy, go }) {
               ? l.reply && !l.done91 && !stopped(l)
               : mode === "hot"
                 ? score(l) >= 60 && l.stage < 2 && !l.hold && !stopped(l)
-                : /^interesse/i.test(l.classification || ""))),
+                : mode === "linkedin" || mode === "facebook"
+                  ? socialQueue(l, mode)
+                  : mode === "socialdue"
+                    ? socialFollowUps(l).length > 0
+                    : /^interesse/i.test(l.classification || ""))),
     )
     .sort((a, b) => score(b) - score(a));
   const l = list.find((v) => v.id === id) || list[0];
@@ -472,12 +582,24 @@ export default function Revenue({ data, save, busy, go }) {
           placeholder="Cerca attività"
           onChange={(e) => Q(e.target.value)}
         />
-        <select onChange={(e) => M(e.target.value)}>
+        <select value={mode} onChange={(e) => M(e.target.value)}>
           <option value="">Tutti i lead</option>
           <option value="hot">Priorità 60+</option>
           <option value="wa">WhatsApp dopo 3 giorni</option>
           <option value="reply">Risposte aperte</option>
           <option value="yes">Interesse</option>
+          <option value="linkedin">
+            LinkedIn da contattare (
+            {all.filter((l) => socialQueue(l, "linkedin")).length})
+          </option>
+          <option value="facebook">
+            Facebook da contattare (
+            {all.filter((l) => socialQueue(l, "facebook")).length})
+          </option>
+          <option value="socialdue">
+            Follow-up social (
+            {all.filter((l) => socialFollowUps(l).length).length})
+          </option>
         </select>
         <button className="btn" onClick={() => go(12)}>
           Vai a WhatsApp
@@ -494,6 +616,13 @@ export default function Revenue({ data, save, busy, go }) {
               <b>{score(v)}</b> {v.name}
               <p>
                 {v.city} · {v.sector}
+                {socialFollowUps(v).length > 0 &&
+                  " · Follow-up " +
+                    socialFollowUps(v)
+                      .map((n) => (n === "linkedin" ? "LinkedIn" : "Facebook"))
+                      .join("/")}
+                {(mode === "linkedin" || mode === "facebook") &&
+                  " · " + socialState(v, mode).status}
               </p>
             </button>
           ))}

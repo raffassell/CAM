@@ -70,3 +70,15 @@ test("CSV studi, mantiene studi diversi con la stessa casella senza importare co
   assert(!allowed(rows[0], rows));
   assert.match(rows[0].notes, /Priorità/);
 });
+import { consentRisk, removeLeads, restoreLeads } from "./core.js";
+test("eliminazione lead, annulla e rischio consensi", () => {
+  const leads = [{ id: "1", name: "A" }, { id: "2", name: "B" }, { id: "3", name: "C" }];
+  const { kept, removed } = removeLeads(leads, ["2"]);
+  assert.deepEqual(kept.map((x) => x.id), ["1", "3"]);
+  assert.deepEqual(restoreLeads(kept, removed).map((x) => x.id), ["1", "2", "3"]);
+  assert.deepEqual(restoreLeads(leads, removed).map((x) => x.id), ["1", "2", "3"]);
+  assert.ok(consentRisk({ history: [{ status: "Consenso" }] }));
+  assert.ok(consentRisk({ permission: "Opposizione" }));
+  assert.ok(consentRisk({ social91: { facebook: { status: "STOP" } } }));
+  assert.ok(!consentRisk({ name: "Nuovo" }));
+});

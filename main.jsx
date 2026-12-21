@@ -32,6 +32,7 @@ import {
   ArrowUpRight,
   Layers,
   PanelLeft,
+  Trash2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -54,6 +55,9 @@ import {
   allowed,
   consent,
   valid,
+  consentRisk,
+  removeLeads,
+  restoreLeads,
 } from "./core";
 import "@fontsource-variable/inter";
 import "./style.css";
@@ -249,11 +253,16 @@ function App({ initial }) {
     [days, D] = state(30),
     [msg, T] = state(""),
     [busy, B] = state(false),
-    [batch, I] = state(null);
+    [batch, I] = state(null),
+    [selected, SEL] = state([]),
+    [undo, UNDO] = state(null),
+    [revMode, RM] = state("");
   const data = row.data,
     ls = data.leads,
-    go = (i) => {
+    go = (i, mode = "") => {
       P(i);
+      RM(mode);
+      SEL([]);
       Q("");
       F("");
       S("");
@@ -303,6 +312,39 @@ function App({ initial }) {
     return () => clearInterval(id);
   }, [row, edit, batch, busy]);
   const patch = (l) => save({ leads: ls.map((x) => (x.id === l.id ? l : x)) });
+  async function deleteLeads(list) {
+    const targets = list.filter((l) => ls.some((x) => x.id === l.id));
+    if (!targets.length || busy) return;
+    const names = targets.slice(0, 5).map((l) => l.name).join(", "),
+      extra = targets.length > 5 ? " e altri " + (targets.length - 5) : "",
+      risk = targets.some(consentRisk);
+    if (
+      !window.confirm(
+        "Eliminare definitivamente " +
+          (targets.length === 1 ? "il lead " : targets.length + " lead: ") +
+          names + extra + "?\n\nL'eliminazione è irreversibile." +
+          (risk
+            ? "\n\nAttenzione: tra i lead selezionati c'è storico di consensi, opposizioni o STOP. Eliminandolo perdi quella traccia e il contatto potrebbe essere reimportato in futuro."
+            : ""),
+      )
+    )
+      return;
+    const { kept, removed } = removeLeads(ls, targets.map((l) => l.id));
+    if (await save({ leads: kept }, "Lead eliminati")) {
+      UNDO({ removed });
+      SEL([]);
+    }
+  }
+  async function undoDelete() {
+    if (!undo || busy) return;
+    if (await save({ leads: restoreLeads(ls, undo.removed) }, "Lead ripristinati"))
+      UNDO(null);
+  }
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => UNDO(null), 20000);
+    return () => clearTimeout(t);
+  }, [undo]);
   const shown = ls.filter(
     (l) =>
       [l.name, l.sector, l.email, l.site, l.phone]
@@ -331,11 +373,31 @@ function App({ initial }) {
     ["In trattativa", Target, 1, (l) => l.stage === 3],
     ["Clienti acquisiti", Layers, 2, (l) => l.stage === 4],
   ];
-  const table = (rows) => (
+  const table = (rows, selectable = false) => {
+    const shownIds = rows.map((l) => l.id),
+      allSelected =
+        selectable && rows.length > 0 && shownIds.every((id) => selected.includes(id));
+    return (
     <div className="overflow-auto">
       <table>
         <thead>
           <tr>
+            {selectable && (
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Seleziona tutti i lead mostrati"
+                  checked={allSelected}
+                  onChange={(e) =>
+                    SEL(
+                      e.target.checked
+                        ? [...new Set([...selected, ...shownIds])]
+                        : selected.filter((id) => !shownIds.includes(id)),
+                    )
+                  }
+                />
+              </th>
+            )}
             {[
               "Azienda",
               "Settore",
@@ -346,11 +408,28 @@ function App({ initial }) {
             ].map((a) => (
               <th key={a}>{a}</th>
             ))}
+            {selectable && <th></th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((l, i) => (
             <tr key={l.id} onClick={() => E(l)}>
+              {selectable && (
+                <td onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    aria-label={"Seleziona " + l.name}
+                    checked={selected.includes(l.id)}
+                    onChange={(e) =>
+                      SEL(
+                        e.target.checked
+                          ? [...selected, l.id]
+                          : selected.filter((id) => id !== l.id),
+                      )
+                    }
+                  />
+                </td>
+              )}
               <td>
                 <span
                   className="initial"
@@ -385,13 +464,30 @@ function App({ initial }) {
                   <ChevronRight />
                 </button>
               </td>
+              {selectable && (
+                <td>
+                  <button
+                    aria-label={"Elimina " + l.name}
+                    title={"Elimina " + l.name}
+                    disabled={busy}
+                    style={{ color: "#ff8394" }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteLeads([l]);
+                    }}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
       {!rows.length && <p>Nessun lead trovato</p>}
     </div>
-  );
+    );
+  };
   const written = batch?.written && writtenBatch(batch.original,ls,batch.record);
   const actions = (
     <>
@@ -684,8 +780,18 @@ function App({ initial }) {
                     ),
                   )}
                 </select>
+                <button
+                  className="btn"
+                  disabled={busy || !selected.length}
+                  style={{ color: "#ff8394" }}
+                  onClick={() =>
+                    deleteLeads(ls.filter((l) => selected.includes(l.id)))
+                  }
+                >
+                  <Trash2 size={16} /> Elimina selezionati ({selected.length})
+                </button>
               </div>
-              {table(shown)}
+              {table(shown, true)}
             </div>
           )}
           {page === 2 && (
@@ -729,7 +835,7 @@ function App({ initial }) {
             </div>
           )}
           {page===11 && <Finder {...{data,save,db,busy}}/>}
-          {page===17 && <Revenue {...{data,save,busy,go}}/>}
+          {page===17 && <Revenue key={revMode} {...{data,save,busy,go,initialMode:revMode}}/>}
           {page>=14 && page<17 && <Library key={page} {...{data,save,db,busy,page,go}}/>}
           {page>=12 && page<14 && <Social {...{data,save,db,busy,page}}/>}
           {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}
@@ -764,12 +870,24 @@ function App({ initial }) {
           </div>
         </div>
       )}
-      {edit && <Editor {...{ edit, E, ls, save, busy, T }} />}
-      {msg && <div className="toast">{msg}</div>}
+      {edit && <Editor {...{ edit, E, ls, save, busy, T, onDelete: deleteLeads }} />}
+      {undo ? (
+        <div className="toast">
+          {undo.removed.length === 1
+            ? "Lead eliminato. "
+            : undo.removed.length + " lead eliminati. "}
+          <button className="btn" disabled={busy} onClick={undoDelete}>
+            Annulla
+          </button>{" "}
+          <button onClick={() => UNDO(null)}>Chiudi</button>
+        </div>
+      ) : (
+        msg && <div className="toast">{msg}</div>
+      )}
     </>
   );
 }
-function Editor({ edit, E, ls, save, busy, T }) {
+function Editor({ edit, E, ls, save, busy, T, onDelete }) {
   const [l, L] = state({ ...edit }),
     [tab, U] = state(0),
     [proof, R] = state("");
@@ -1036,6 +1154,16 @@ function Editor({ edit, E, ls, save, busy, T }) {
           </>
         )}
         <div className="row mt-5">
+          {ls.some((x) => x.id === edit.id) && (
+            <button
+              className="btn"
+              disabled={busy}
+              style={{ color: "#ff8394" }}
+              onClick={() => onDelete([ls.find((x) => x.id === edit.id)])}
+            >
+              <Trash2 size={16} /> Elimina lead
+            </button>
+          )}
           <button className="ml-auto" onClick={() => E(null)}>
             Annulla
           </button>

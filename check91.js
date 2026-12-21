@@ -20,6 +20,53 @@ export function inspect(html) {
     Analytics: /gtag\(|google-analytics.com/i.test(html),
   };
 }
+const badFirst = new Set([
+  "sharer", "sharer.php", "share", "share.php", "plugins", "login",
+  "dialog", "groups", "events", "watch", "marketplace", "help",
+  "business", "ads", "gaming", "reel", "reels", "p", "explore",
+  "accounts", "about", "developer", "legal", "privacy", "terms",
+  "feed", "jobs", "signup", "sharing", "sharearticle", "checkpoint",
+  "recover", "settings", "notifications", "messages", "search",
+]);
+export function profiles(html) {
+  const $ = load(html),
+    out = {};
+  for (const raw of $("a[href]")
+    .map((_, a) => $(a).attr("href"))
+    .get()) {
+    let u;
+    try {
+      u = new URL(raw, "https://example.org");
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password) continue;
+    const host = u.hostname.toLowerCase().replace(/^(www|m|it-it|it)\./, ""),
+      parts = u.pathname.split("/").filter(Boolean),
+      first = (parts[0] || "").toLowerCase();
+    if (badFirst.has(first)) continue;
+    if (host === "facebook.com" && !out.facebook) {
+      if (first === "profile.php") {
+        const id = u.searchParams.get("id");
+        if (/^\d{5,}$/.test(id || ""))
+          out.facebook = "https://www.facebook.com/profile.php?id=" + id;
+      } else if (first === "pages" && parts[1] && parts[2]) {
+        out.facebook =
+          "https://www.facebook.com/pages/" + parts[1] + "/" + parts[2];
+      } else if (/^[a-z0-9.]{3,}$/i.test(parts[0] || "")) {
+        out.facebook = "https://www.facebook.com/" + parts[0];
+      }
+    } else if (host === "linkedin.com" && !out.linkedin) {
+      if (["company", "in", "school"].includes(first) && parts[1])
+        out.linkedin =
+          "https://www.linkedin.com/" + first + "/" + parts[1];
+    } else if (host === "instagram.com" && !out.instagram) {
+      if (/^[a-z0-9._]{2,30}$/i.test(parts[0] || "") && !parts[1])
+        out.instagram = "https://www.instagram.com/" + parts[0];
+    }
+  }
+  return out;
+}
 export async function scan(d, get = read, api = fetch) {
   const list = d.leads
     .filter(
@@ -47,7 +94,11 @@ export async function scan(d, get = read, api = fetch) {
       )
         throw Error();
       const site = "https://" + u.hostname;
-      const flags = inspect(await get(site));
+      const html = await get(site),
+        flags = inspect(html),
+        found = profiles(html);
+      for (const net of ["facebook", "linkedin", "instagram"])
+        if (!l[net] && found[net]) l[net] = found[net];
       l.scan = { at: Date.now(), site, flags };
       try {
         const r = await api(

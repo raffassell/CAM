@@ -38,3 +38,7 @@ Gemini, se configurato, riceve solo parole chiave predefinite per classificare l
 ## Google Maps
 
 Cerca attività permette di attivare o disattivare settori e aggiungerne di nuovi. Le ricerche partono al prossimo ciclo di Automazioni CAM e possono richiedere un ciclo aggiuntivo. Il CSV dell’ultima ricerca viene sostituito al completamento della successiva. Le nuove attività restano nel database. Il massimo è 50 schede, anche senza email, nei limiti del credito Apify Free disponibile.
+
+## Facebook e LinkedIn
+
+In Priorità e ricavi ogni lead ha stato separato per LinkedIn e Facebook (Da contattare, Richiesta/Messaggio inviato, Risposto, Non interessato, STOP), con storico e follow-up segnalato dopo 4 giorni senza risposta. I filtri "LinkedIn/Facebook da contattare" e "Follow-up social" fanno da coda. I messaggi sono bozze modificabili per canale (nota di connessione LinkedIn max 300 caratteri): CAM copia il testo e apre il profilo, l'invio resta manuale. STOP sospende il lead come su WhatsApp. L'analisi homepage compila automaticamente i profili Facebook/LinkedIn/Instagram trovati sul sito, solo se vuoti. Nel Database lead puoi eliminare lead singoli o selezionati, con conferma e pulsante Annulla subito dopo.
