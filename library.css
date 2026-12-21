@@ -43,3 +43,27 @@
 .lib9 [role="alert"] {
   color: #ffb48c;
 }
+.lib9 .thumb {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.lib9 video.thumb {
+  height: 220px;
+  background: #000;
+}
+.lib9 .media-box {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.lib9 .media-box .thumb {
+  max-height: 280px;
+}
+.lib9 .media-box small {
+  color: #b9c9de;
+}
+.lib9 .media-box label.btn {
+  cursor: pointer;
+}

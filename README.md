@@ -26,6 +26,10 @@ Crea su GitHub un repository dedicato CAM con branch principale main. Puoi usare
 4. In Project Settings recupera URL del progetto e chiave **publishable** (sb_publishable_…). Sono gli unici parametri Supabase visibili nel bundle. La chiave privata sb_secret_… con accesso privilegiato serve esclusivamente al worker. Non inserirla mai in una variabile VITE_, nel codice o in screenshot.
 5. La sessione vive in memoria e richiede un nuovo accesso al refresh. Per ripristinare l'accesso gestisci l'utente originale in Supabase, senza cambiare UUID. Verifica l'accesso da finestra privata prima di caricare dati reali.
 
+### Media dello Swipe File (foto e video)
+
+Nessuna configurazione aggiuntiva: nella scheda Swipe File usa **Carica foto o video**. Le foto (max 10 MB) vengono compresse nel browser (max 1280px, circa 900 KB) e salvate nella scheda, quindi si sincronizzano con gli altri dati CAM e si vedono su ogni dispositivo; le GIF piccole restano animate, i PNG con trasparenza restano PNG. I video (max 100 MB) restano invece nel browser del dispositivo da cui li carichi (IndexedDB), perché sono troppo pesanti per la sincronizzazione: nella scheda viaggia solo la copertina, così sugli altri dispositivi vedi la copertina e puoi ricaricare il video da lì per guardarlo. Se cancelli i dati del browser, i video locali vanno ricaricati.
+
 ### 3. GitHub Actions e Pages
 
 In Settings → Secrets and variables → Actions crea le seguenti **Variables** di repository.

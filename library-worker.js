@@ -1,5 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
-import { params, normalize } from "./library.js";
+import {
+  params,
+  normalize,
+  safeCursor,
+  metaError,
+  sameQuery,
+} from "./library.js";
 import { pathToFileURL } from "node:url";
 export async function execute(job, env, request = fetch) {
   const ai = job.type === "ai";
@@ -47,7 +53,7 @@ export async function execute(job, env, request = fetch) {
       "https://graph.facebook.com/" +
       version +
       "/ads_archive?" +
-      params(job.query);
+      params(job.query, job.cursor);
     options.headers.Authorization = "Bearer " + token.trim();
   }
   const res = await request(url, options);
@@ -55,16 +61,14 @@ export async function execute(job, env, request = fetch) {
   if (!res.ok || json?.error) {
     const code = Number(json?.error?.code) || res.status;
     return {
-      error:
-        (ai ? "Gemini" : "Meta") +
-        " · " +
-        code +
-        " · " +
-        ([429, 613].includes(code)
-          ? "Limite raggiunto. Riprova più tardi."
-          : code === 190
-            ? "Verifica il token Ads Library."
-            : "Controlla accesso, parametri e versione."),
+      error: ai
+        ? "Gemini · " +
+          code +
+          " · " +
+          ([429, 613].includes(code)
+            ? "Limite raggiunto. Riprova più tardi."
+            : "Controlla accesso, parametri e versione.")
+        : metaError(code, json?.error?.error_subcode),
     };
   }
   if (ai) {
@@ -81,7 +85,11 @@ export async function execute(job, env, request = fetch) {
     .slice(0, 25)
     .map((r) => normalize(r, job.query))
     .filter((r) => r.id);
-  return { rows: [...new Map(rows.map((a) => [a.id, a])).values()] };
+  // Store only the opaque cursor; paging.next carries the access token.
+  return {
+    rows: [...new Map(rows.map((a) => [a.id, a])).values()],
+    cursor: safeCursor(json.paging?.cursors?.after),
+  };
 }
 export async function run(db, env, request) {
   const read = async () => {
@@ -132,8 +140,23 @@ export async function run(db, env, request) {
         at: Date.now(),
       },
     };
-    if (result.rows)
-      next.latest = { rows: result.rows, query: j.query, at: Date.now() };
+    if (result.rows) {
+      const prev = a.latest;
+      const rows =
+        j.append && prev?.rows && sameQuery(prev.query, j.query)
+          ? [
+              ...new Map(
+                [...prev.rows, ...result.rows].map((x) => [x.id, x]),
+              ).values(),
+            ]
+          : result.rows;
+      next.latest = {
+        rows,
+        query: j.query,
+        at: Date.now(),
+        cursor: result.cursor || "",
+      };
+    }
     if (result.report)
       next.report = { text: result.report, names: j.names, at: Date.now() };
     if (await write(r, next)) return;
