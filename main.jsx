@@ -5,6 +5,7 @@ import Finder from "./Finder.jsx";
 import Aura from "./Aura.jsx";
 import {writtenBatch} from "./daily.js";
 import Daily from "./Daily.jsx";
+import Pause, { PauseBanner } from "./Pause.jsx";
 import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
@@ -33,6 +34,7 @@ import {
   Layers,
   PanelLeft,
   Trash2,
+  PauseCircle,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -88,7 +90,7 @@ const pages = [
   "Automazioni",
   "Aura Check-Up™",
   "Cerca attività",
-  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto", "Priorità e ricavi",
+  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto", "Priorità e ricavi", "Pausa comunicazioni",
 ];
 const icons = [
   LayoutDashboard,
@@ -102,7 +104,7 @@ const icons = [
   ShieldCheck,
   Activity,
   Target,
-  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn, Target,
+  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn, Target, PauseCircle,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -535,7 +537,7 @@ function App({ initial }) {
             <X />
           </button>
         </div>
-        {[0,17,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,10].map(i => { const a=pages[i];
+        {[0,17,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,18,10].map(i => { const a=pages[i];
           const Icon = icons[i];
           return (
             <React.Fragment key={a}>
@@ -607,9 +609,12 @@ function App({ initial }) {
             </div>
             {page < 3 && actions}
           </div>
+          {page !== 18 && <PauseBanner {...{data,go}}/>}
+          {page === 18 && <Pause {...{data,save,busy}}/>}
           {!page && (
             <>
               <Brief {...{data,go}}/>
+              <div className="mb-5"><Pause {...{data,save,busy}}/></div>
               <Daily {...{ data, save, db, busy, go }} />
               <section className="grid gap-4 grid-cols-2 xl:grid-cols-4">
                 {metrics.map(([a, Icon, c, test]) => (

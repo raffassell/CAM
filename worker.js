@@ -10,6 +10,7 @@ import { read, feed, analyze } from "./public.js";
 import { followStep, scheduledRoom, slot, config, batch, proposal, rome, reason } from "./daily.js";
 import { discover, enrich, syncForm, checkMail } from "./sources.js";
 import { ingest } from "./registry.js";
+import { pauseActive, fmtPauseEnd } from "./pause.js";
 const env = process.env;
 
 function instagram(site) {
@@ -291,11 +292,15 @@ async function run() {
       problem("Google Moduli, invii sospesi", e);
     }
   }
+  const paused = pauseActive(d);
+  if (paused)
+    log("Pausa comunicazioni attiva fino a " + fmtPauseEnd(d.commsPause.until) + " · invii automatici bloccati, code rimandate");
   const sending = !!(
     token &&
     env.SEND === "true" &&
     env.SIGNATURE?.trim() &&
-    (!cfg.form || synced)
+    (!cfg.form || synced) &&
+    !paused
   );
   d.mailReady = sending;
   d.formReady = synced;
@@ -309,7 +314,7 @@ async function run() {
 
   d.services = [
     "Gmail " + (token ? "collegato" : "non disponibile"),
-    "Invio " + (sending && enabled ? "abilitato" : "spento"),
+    "Invio " + (paused ? "in pausa fino a " + fmtPauseEnd(d.commsPause.until) : sending && enabled ? "abilitato" : "spento"),
     "Gemini " + (env.GEMINI_KEY ? "configurato" : "assente"),
     "RSS " + (sources.size ? "configurato" : "assente"),
   ].join(" · ");

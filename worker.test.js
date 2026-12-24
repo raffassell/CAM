@@ -270,3 +270,47 @@ test("Campagna programmata con 10 primi invii già consumati, tre follow-up e st
   assert.equal(row.data.leads[2].followed,now);
   assert.equal(row.data.leads[3].reply,"STOP");
 });
+test("pausa comunicazioni attiva: nessun invio Gmail, lead resta in coda", async () => {
+  const original = global.fetch;
+  const l = lead({ name: "Demo", email: "a@example.org" });
+  const row = {
+    rev: 0,
+    data: {
+      daily: { mode: "review" },
+      commsPause: { until: Date.now() + 6 * 3600000, setAt: Date.now(), choice: 6 },
+      log: [],
+      requests: [],
+      leads: [{ ...consent(l, "Consenso", "prova"), ...drafts(l), active: true }],
+    },
+  };
+  let sends = 0;
+  Object.assign(process.env, {
+    SUPABASE_URL: "https://demo.example",
+    SUPABASE_SECRET: "test",
+    REFRESH: "test",
+    SEND: "true",
+    SIGNATURE: "Firma",
+    FEEDS: "",
+  });
+  global.fetch = async (url, options = {}) => {
+    const u = String(url);
+    if (u.includes("demo.example")) {
+      if (options.body) Object.assign(row, JSON.parse(options.body));
+      return Response.json(row);
+    }
+    if (u.includes("oauth2")) return Response.json({ access_token: "test" });
+    if (u.endsWith("/send")) { sends++; return Response.json({ id: "m" }); }
+    return Response.json({});
+  };
+  try {
+    await import("./worker.js?pausa");
+    assert.equal(sends, 0);
+    assert.equal(row.data.leads[0].sent, undefined);
+    assert.equal(row.data.leads[0].active, true);
+    assert.equal(row.data.mailReady, false);
+    assert(row.data.log.some((x) => x.text.includes("Pausa comunicazioni attiva")));
+    assert(row.data.services.includes("in pausa"));
+  } finally {
+    global.fetch = original;
+  }
+});

@@ -190,7 +190,9 @@ export function reserve(d, x, env, now = Date.now()) {
     ig.attempt ||
     l.stage >= 2 ||
     ig.manual;
+  const paused = Number.isFinite(d.commsPause?.until) && d.commsPause.until > now;
   const send =
+    !paused &&
     !blocked &&
     env.IG_SEND === "true" &&
     used < 5 &&
