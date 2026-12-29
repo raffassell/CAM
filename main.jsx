@@ -1,4 +1,5 @@
-import Revenue,{Brief} from "./Revenue.jsx";import "./rev.css";
+import Revenue,{Brief,ChannelQueue} from "./Revenue.jsx";
+import {socialQueue,socialDue} from "./social.js";import "./rev.css";
 import Library from "./Library.jsx";
 import Social from "./Social.jsx";
 import Finder from "./Finder.jsx";
@@ -35,6 +36,8 @@ import {
   PanelLeft,
   Trash2,
   PauseCircle,
+  BriefcaseBusiness,
+  ThumbsUp,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -90,7 +93,7 @@ const pages = [
   "Automazioni",
   "Aura Check-Up™",
   "Cerca attività",
-  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto", "Priorità e ricavi", "Pausa comunicazioni",
+  "WhatsApp", "Instagram", "Meta Ads Library", "Swipe File", "Confronto", "Priorità e ricavi", "Pausa comunicazioni", "LinkedIn", "Facebook",
 ];
 const icons = [
   LayoutDashboard,
@@ -104,7 +107,7 @@ const icons = [
   ShieldCheck,
   Activity,
   Target,
-  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn, Target, PauseCircle,
+  Search, MessageCircle, Camera, BookOpen, Bookmark, ChartColumn, Target, PauseCircle, BriefcaseBusiness, ThumbsUp,
 ];
 const date = (t) =>
   new Date(t).toLocaleDateString("it-IT", {
@@ -175,6 +178,18 @@ function demo() {
         sent: stage >= 2 ? +t : null,
         meeting: i === 2 ? Date.now() + day : null,
         created: +t,
+        ...(i < 14 ? {
+          linkedin: "https://www.linkedin.com/company/azienda" + i,
+          facebook: "https://www.facebook.com/azienda" + i,
+          social91: {
+            linkedin: i % 5 === 3 ? { status: "Richiesta inviata", at: Date.now() - 6 * day, history: [] }
+              : i % 5 === 4 ? { status: "Risposto", at: Date.now() - 2 * day, history: [] }
+              : { status: "Da contattare", at: null, history: [] },
+            facebook: i % 4 === 2 ? { status: "Messaggio inviato", at: Date.now() - 5 * day, history: [] }
+              : i % 4 === 3 ? { status: "Risposto", at: Date.now() - day, history: [] }
+              : { status: "Da contattare", at: null, history: [] },
+          },
+        } : {}),
       });
     }),
   };
@@ -244,9 +259,11 @@ function Spark({ values, color }) {
     </svg>
   );
 }
+const slugs = { linkedin: 19, facebook: 20, priorita: 17, whatsapp: 12, instagram: 13, dashboard: 0 };
+const pageFromHash = () => slugs[location.hash.replace("#", "").toLowerCase()] ?? 0;
 function App({ initial }) {
   const [row, set] = state(() => initial || { data: demo(), rev: 0 }),
-    [page, P] = state(0),
+    [page, P] = state(pageFromHash),
     [q, Q] = state(""),
     [filter, F] = state(""),
     [sector, S] = state(""),
@@ -263,6 +280,9 @@ function App({ initial }) {
     ls = data.leads,
     go = (i, mode = "") => {
       P(i);
+      const slug = Object.keys(slugs).find((k) => slugs[k] === i);
+      if (slug && location.hash !== "#" + slug) history.replaceState(null, "", "#" + slug);
+      else if (!slug && location.hash) history.replaceState(null, "", location.pathname + location.search);
       RM(mode);
       SEL([]);
       Q("");
@@ -271,6 +291,11 @@ function App({ initial }) {
       M(false);
       window.scrollTo(0, 0);
     };
+  useEffect(() => {
+    const onHash = () => P(pageFromHash());
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
   async function save(changes, message = "Modifiche salvate") {
     if (busy) return;
     B(true);
@@ -537,7 +562,7 @@ function App({ initial }) {
             <X />
           </button>
         </div>
-        {[0,17,1,2,3,4,11,12,13,5,6,7,14,15,16,8,9,18,10].map(i => { const a=pages[i];
+        {[0,17,1,2,3,4,11,12,13,19,20,5,6,7,14,15,16,8,9,18,10].map(i => { const a=pages[i];
           const Icon = icons[i];
           return (
             <React.Fragment key={a}>
@@ -553,6 +578,7 @@ function App({ initial }) {
               <button className={page === i ? "on" : ""} onClick={() => go(i)}>
                 <Icon />
                 {a}
+                {(i === 19 || i === 20) && (() => { const net = i === 19 ? "linkedin" : "facebook"; const n = ls.filter((l) => socialQueue(l, net)).length + ls.filter((l) => socialDue(l, net)).length; return n ? <span className="ml-auto" style={{background:"#49e6b5",color:"#06281e",borderRadius:999,padding:"0 7px",fontSize:12,fontWeight:700}}>{n}</span> : null; })()}
               </button>
             </React.Fragment>
           );
@@ -841,6 +867,8 @@ function App({ initial }) {
           )}
           {page===11 && <Finder {...{data,save,db,busy}}/>}
           {page===17 && <Revenue key={revMode} {...{data,save,busy,go,initialMode:revMode}}/>}
+          {page===19 && <ChannelQueue key="linkedin" channel="linkedin" {...{data,save,busy,go}}/>}
+          {page===20 && <ChannelQueue key="facebook" channel="facebook" {...{data,save,busy,go}}/>}
           {page>=14 && page<17 && <Library key={page} {...{data,save,db,busy,page,go}}/>}
           {page>=12 && page<14 && <Social {...{data,save,db,busy,page}}/>}
           {page > 2 && page<11 && <Modules {...{ page, data, E, Q, q, save }} />}

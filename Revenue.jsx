@@ -79,7 +79,7 @@ export function Brief({ data, go }) {
           <button
             key={v}
             className="btn"
-            onClick={() => (i === "socialdue" ? go(17, "socialdue") : go(i))}
+            onClick={() => (i === "socialdue" ? go(19) : go(i))}
           >
             {v}
           </button>
@@ -146,11 +146,11 @@ function Audit({ l }) {
     </div>
   );
 }
-function Detail({ l, update, busy }) {
-  const [net, S] = state("linkedin"),
+function Detail({ l, update, busy, initialNet = "linkedin" }) {
+  const [net, S] = state(initialNet),
     [kind, K] = state("note"),
     [error, X] = state(""),
-    [text, TX] = state(() => draftFor(l, "linkedin", "note"));
+    [text, TX] = state(() => draftFor(l, initialNet, initialNet === "linkedin" ? "note" : "message"));
   const url = link(net, l[net]),
     history = l.touch91 || [],
     social = socialState(l, net),
@@ -640,6 +640,83 @@ export default function Revenue({ data, save, busy, go, initialMode = "" }) {
           />
         ) : (
           <p>Nessun risultato</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ChannelQueue({ data, save, busy, go, channel }) {
+  const [q, Q] = state(""),
+    [tab, T] = state("queue"),
+    [id, I] = state("");
+  const all = data.leads,
+    name = channel === "linkedin" ? "LinkedIn" : "Facebook",
+    other = channel === "linkedin" ? 20 : 19,
+    counts = {
+      queue: all.filter((l) => socialQueue(l, channel)).length,
+      due: all.filter((l) => socialDue(l, channel)).length,
+      sent: all.filter((l) => socialState(l, channel).status === sentStatus(channel)).length,
+      replied: all.filter((l) => socialState(l, channel).status === "Risposto").length,
+    },
+    inTab = (l) =>
+      tab === "queue" ? socialQueue(l, channel)
+      : tab === "due" ? socialDue(l, channel)
+      : tab === "sent" ? socialState(l, channel).status === sentStatus(channel)
+      : socialState(l, channel).status === "Risposto",
+    list = all
+      .filter((l) => inTab(l) && (!q || [l.name, l.email, l.city, l.sector].join(" ").toLowerCase().includes(q.toLowerCase())))
+      .sort((a, b) => (socialDue(b, channel) - socialDue(a, channel)) || score(b) - score(a));
+  const l = list.find((v) => v.id === id) || list[0];
+  return (
+    <div className="rev">
+      <div className="card rev">
+        <div className="bar">
+          <h2>Coda {name}</h2>
+          <button className="btn" onClick={() => go(other)}>
+            Vai a {channel === "linkedin" ? "Facebook" : "LinkedIn"}
+          </button>
+          <button className="btn" onClick={() => go(17)}>Priorità e ricavi</button>
+        </div>
+        <p>
+          {counts.queue} da contattare · {counts.due} follow-up da fare
+          (inviato da almeno 4 giorni senza risposta) · {counts.sent} inviati ·{" "}
+          {counts.replied} risposte. Invio manuale: copia il messaggio, apri il
+          profilo e segna lo stato qui.
+        </p>
+        <div className="bar">
+          {[["queue", "Da contattare (" + counts.queue + ")"],
+            ["due", "Follow-up 4 giorni (" + counts.due + ")"],
+            ["sent", sentStatus(channel) + " (" + counts.sent + ")"],
+            ["replied", "Risposto (" + counts.replied + ")"]].map(([k, label]) => (
+            <button key={k} className={tab === k ? "primary" : "btn"} onClick={() => { T(k); I(""); }}>
+              {label}
+            </button>
+          ))}
+          <input type="search" placeholder={"Cerca nella coda " + name} value={q} onChange={(e) => Q(e.target.value)} />
+        </div>
+      </div>
+      <div className="pair91">
+        <div className="rank91">
+          {list.map((v) => (
+            <button className={v === l ? "sel" : ""} key={v.id} onClick={() => I(v.id)}>
+              <b>{score(v)}</b> {v.name}
+              <p>
+                {v.city} · {v.sector} · {socialState(v, channel).status}
+                {socialDue(v, channel) && " · Follow-up da fare"}
+              </p>
+            </button>
+          ))}
+          {!list.length && <p>Nessun lead in questa lista {name}.</p>}
+        </div>
+        {l && (
+          <Detail
+            key={l.id + channel}
+            l={l}
+            busy={busy}
+            initialNet={channel}
+            update={(patch) => save({ leads: all.map((v) => (v === l ? { ...l, ...patch } : v)) })}
+          />
         )}
       </div>
     </div>
